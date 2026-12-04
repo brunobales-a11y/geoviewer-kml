@@ -1,1706 +1,1004 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>GeoViewer KML / KMZ - Redes e Chaves (Alta Performance)</title>
-    
-    <!-- Tailwind CSS -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    
-    <!-- Google Fonts: Inter -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    
-    <!-- Leaflet CSS & JS -->
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-    
-    <!-- JSZip para descompactação rápida de KMZ -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" integrity="sha512-XMVd28F1oH/O71fzwBnV7HucLxVwtxf26XV8P4wPk26EDxuGZ91N8bsOttmnomcCD3CS5ZMRL50H0GgOHvegtg==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>GeoViewer KML & KMZ — Linhas s/ Rótulo • Rótulos de Chaves</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    :root {
+      --bg-dark: #090d16;
+      --border: #1e293b;
+      --accent: #38bdf8;
+      --accent-green: #10b981;
+      --accent-amber: #f59e0b;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+    body, html { width: 100%; height: 100%; background: var(--bg-dark); color: var(--text-main); overflow: hidden; }
 
-    <!-- Phosphor Icons -->
-    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    #splash-screen {
+      position: fixed; inset: 0; z-index: 9999;
+      background: radial-gradient(circle at 50% 35%, #0c2442 0%, #050b16 70%, #02060d 100%);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      transition: opacity 0.25s ease;
+    }
+    .splash-title { font-size: 32px; font-weight: 900; color: #fff; }
+    .splash-sub { font-size: 11px; font-weight: 700; letter-spacing: 1.4px; color: #38bdf8; margin-top: 6px; }
 
-    <style>
-        body {
-            font-family: 'Inter', sans-serif;
-            overflow: hidden;
-        }
-        
-        /* Scrollbar limpa */
-        ::-webkit-scrollbar {
-            width: 6px;
-            height: 6px;
-        }
-        ::-webkit-scrollbar-track {
-            background: transparent;
-        }
-        ::-webkit-scrollbar-thumb {
-            background: #cbd5e1;
-            border-radius: 9999px;
-        }
-        ::-webkit-scrollbar-thumb:hover {
-            background: #94a3b8;
-        }
+    #app-layout { display: flex; width: 100%; height: calc(100% - 24px); }
 
-        /* Estilização do Popup do Leaflet */
-        .leaflet-popup-content-wrapper {
-            border-radius: 12px;
-            box-shadow: 0 12px 28px -5px rgba(0, 0, 0, 0.25);
-            padding: 0;
-            overflow: hidden;
-        }
-        .leaflet-popup-content {
-            margin: 0;
-            width: 310px !important;
-            max-width: 86vw !important;
-        }
-        .leaflet-popup-close-button {
-            color: #f8fafc !important;
-            top: 10px !important;
-            right: 10px !important;
-            font-size: 18px !important;
-        }
-        .leaflet-popup-close-button:hover {
-            color: #cbd5e1 !important;
-        }
+    #sidebar {
+      width: 285px; background: #0f172a; border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; z-index: 1000; transition: transform 0.2s ease;
+      flex-shrink: 0;
+    }
+    .sidebar-header {
+      padding: 12px 14px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; background: #0b1120;
+    }
+    .brand-title { font-size: 16px; font-weight: 800; color: var(--accent); display: flex; align-items: center; gap: 6px; }
+    .brand-badge { font-size: 10px; background: #1e293b; color: #34d399; padding: 2px 6px; border-radius: 4px; }
 
-        /* Formatação de tabelas internas extraídas de <description> do KML */
-        .kml-desc-html table {
-            width: 100%;
-            border-collapse: collapse;
-            font-size: 11px;
-            margin-top: 2px;
-        }
-        .kml-desc-html td, .kml-desc-html th {
-            border: 1px solid #e2e8f0;
-            padding: 4px 6px;
-            text-align: left;
-            word-break: break-word;
-        }
-        .kml-desc-html tr:nth-child(even) {
-            background-color: #f8fafc;
-        }
-        .kml-desc-html img {
-            max-width: 100%;
-            height: auto;
-            border-radius: 6px;
-        }
-    </style>
+    .sidebar-section {
+      padding: 10px 14px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px;
+    }
+    .section-label { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px; color: var(--text-muted); }
+
+    .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .btn {
+      border: 1px solid #334155; border-radius: 8px; padding: 8px 10px; font-size: 12px; font-weight: 700;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      background: #1e293b; color: var(--text-main);
+    }
+    .btn-import { background: #0284c7; border-color: #38bdf8; color: #fff; grid-column: span 2; font-size: 13px; padding: 10px; }
+    .btn-gps { background: #10b981; border-color: #34d399; color: #04130d; }
+    .btn-sketch { background: #f59e0b; border-color: #fbbf24; color: #090d16; }
+
+    #sidebar-search {
+      width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid #334155;
+      background: #090d16; color: #fff; font-size: 13px; outline: none;
+    }
+    #search-results-box {
+      max-height: 150px; overflow-y: auto; display: none; flex-direction: column; gap: 4px;
+      background: #090d16; border: 1px solid #334155; border-radius: 8px; padding: 6px;
+    }
+    .search-hit {
+      padding: 6px 8px; border-radius: 6px; background: #1e293b; cursor: pointer;
+      display: flex; justify-content: space-between; align-items: center; font-size: 12px;
+    }
+
+    #layers-list { flex: 1; overflow-y: auto; padding: 10px 14px; display: flex; flex-direction: column; gap: 6px; }
+    .layer-card {
+      background: #1e293b; border: 1px solid #334155; border-radius: 8px; padding: 8px 10px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px;
+    }
+    .layer-info { display: flex; align-items: center; gap: 8px; overflow: hidden; cursor: pointer; flex: 1; }
+    .layer-dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; border: 2px solid rgba(255,255,255,0.65); }
+    .layer-name { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .layer-meta { font-size: 10px; color: var(--text-muted); }
+    .icon-btn {
+      background: #0f172a; border: 1px solid #334155; color: #cbd5e1; border-radius: 6px;
+      padding: 4px 6px; font-size: 11px; cursor: pointer;
+    }
+
+    #workspace { flex: 1; position: relative; height: 100%; background: #060b14; overflow: hidden; }
+    #map { width: 100%; height: 100%; z-index: 1; background: #081221; }
+
+    #floating-controls {
+      position: absolute; top: 10px; left: 10px; z-index: 1050;
+      display: flex; flex-direction: column; gap: 6px; max-width: calc(100% - 165px);
+      pointer-events: none;
+    }
+    #floating-controls > * { pointer-events: auto; }
+    .floating-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+
+    .float-btn {
+      background: rgba(15, 23, 42, 0.92); backdrop-filter: blur(8px);
+      border: 1px solid #334155; color: #f8fafc; border-radius: 999px;
+      padding: 6px 12px; font-size: 12px; font-weight: 800; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 4px 12px rgba(0,0,0,0.45);
+    }
+    .float-btn.off-state {
+      background: rgba(30, 41, 59, 0.85); color: #94a3b8; border-style: dashed;
+    }
+    .float-btn-import { background: #0284c7; border-color: #7dd3fc; color: #fff; }
+    .float-btn-gps { background: #10b981; border-color: #6ee7b7; color: #04130d; }
+    .float-btn-sketch { background: #f59e0b; border-color: #fde68a; color: #090d16; }
+
+    #kml-floating-pills { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .kml-float-pill {
+      border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: 800;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+      border: 2px solid rgba(255, 255, 255, 0.75); box-shadow: 0 5px 15px rgba(0,0,0,0.5);
+    }
+    .kml-float-pill.hidden-layer { opacity: 0.42; filter: grayscale(0.55); border-style: dashed; }
+    .kml-pill-badge { background: rgba(9, 13, 22, 0.35); padding: 1px 6px; border-radius: 999px; font-size: 10px; }
+
+    #quick-inspect-card {
+      display: none; position: absolute; bottom: 14px; left: 14px; z-index: 1150;
+      width: min(350px, calc(100% - 28px));
+      background: rgba(15, 23, 42, 0.96); backdrop-filter: blur(10px);
+      border: 1px solid #334155; border-radius: 12px; padding: 12px 14px;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.75);
+    }
+    #quick-inspect-card.active { display: block; }
+    .inspect-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .inspect-title { font-size: 14px; font-weight: 800; color: #fff; }
+    .inspect-sub { font-size: 11px; font-weight: 700; margin-top: 2px; }
+    .inspect-coords { font-family: monospace; font-size: 11px; color: #94a3b8; margin-top: 6px; }
+    .inspect-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .inspect-link {
+      background: #0284c7; color: #fff; text-decoration: none; font-size: 11px; font-weight: 700;
+      padding: 6px 10px; border-radius: 7px;
+    }
+    .inspect-btn {
+      background: #1e293b; color: #e2e8f0; border: 1px solid #334155; font-size: 11px; font-weight: 700;
+      padding: 6px 10px; border-radius: 7px; cursor: pointer;
+    }
+
+    #sketch-overlay { position: absolute; inset: 0; z-index: 1500; display: none; pointer-events: auto; }
+    #sketch-overlay.active { display: block; }
+    #sketch-canvas { width: 100%; height: 100%; cursor: crosshair; touch-action: none; display: block; }
+
+    #sketch-toolbar {
+      position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); z-index: 1600;
+      background: rgba(15, 23, 42, 0.96); border: 1px solid #334155; border-radius: 14px;
+      padding: 8px 12px; display: none; flex-wrap: wrap; align-items: center; justify-content: center;
+      gap: 6px; box-shadow: 0 12px 35px rgba(0,0,0,0.8); width: min(95%, 720px);
+    }
+    #sketch-toolbar.active { display: flex; }
+    .tool-btn {
+      background: #1e293b; color: #e2e8f0; border: 1px solid #334155; border-radius: 8px;
+      padding: 6px 10px; font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .tool-btn.selected { background: #38bdf8; color: #090d16; border-color: #7dd3fc; }
+    .color-dot { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #fff; cursor: pointer; }
+    .color-dot.selected { transform: scale(1.2); box-shadow: 0 0 0 2px #38bdf8; }
+    .btn-export-wm {
+      background: linear-gradient(135deg, #10b981, #059669); color: #04130d;
+      font-weight: 800; border: none; padding: 7px 12px; border-radius: 8px; cursor: pointer; font-size: 12px;
+    }
+    .btn-close-sketch {
+      background: #ef4444; color: #fff; font-weight: 800; border: none;
+      padding: 7px 10px; border-radius: 8px; cursor: pointer; font-size: 12px;
+    }
+
+    #status-bar {
+      height: 24px; background: #070b13; border-top: 1px solid var(--border); color: var(--text-muted);
+      font-size: 11px; padding: 0 12px; display: flex; align-items: center; justify-content: space-between;
+    }
+
+    @media (max-width: 768px) {
+      #sidebar { position: fixed; top: 0; bottom: 24px; left: 0; transform: translateX(-100%); }
+      #sidebar.open { transform: translateX(0); }
+      #floating-controls { max-width: calc(100% - 20px); }
+    }
+  </style>
 </head>
-<body class="bg-slate-100 text-slate-800 h-screen w-screen flex flex-col md:flex-row relative select-none">
+<body>
 
-    <!-- Overlay Global de Drag & Drop -->
-    <div id="drop-overlay" class="fixed inset-0 bg-blue-600/90 backdrop-blur-sm z-[9999] hidden flex-col items-center justify-center text-white p-6 transition-opacity">
-        <div class="border-4 border-dashed border-white/75 rounded-3xl p-10 flex flex-col items-center text-center max-w-md w-full">
-            <i class="ph ph-file-arrow-up text-6xl mb-4 animate-bounce"></i>
-            <h2 class="text-2xl font-bold mb-2">Solte o arquivo KML ou KMZ aqui</h2>
-            <p class="text-blue-100 text-sm">Leitura assíncrona de alta performance no navegador.</p>
+  <div id="splash-screen">
+    <div class="splash-title">GeoViewer</div>
+    <div class="splash-sub">LINHAS S/ RÓTULO • RÓTULOS DE CHAVES • DESTAQUE CC</div>
+  </div>
+  <script>
+    setTimeout(function () {
+      var sp = document.getElementById('splash-screen');
+      if (sp) { sp.style.opacity = '0'; setTimeout(function () { sp.style.display = 'none'; }, 220); }
+    }, 450);
+  </script>
+
+  <div id="app-layout">
+    <aside id="sidebar">
+      <div class="sidebar-header">
+        <div class="brand-title">🌐 GeoViewer <span class="brand-badge">CHAVES</span></div>
+        <button type="button" class="icon-btn" onclick="toggleSidebar()">✕</button>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="section-label">Arquivos & Ferramentas</div>
+        <div class="btn-row">
+          <button type="button" class="btn btn-import" onclick="triggerFilePicker()">📂 Importar KML / KMZ</button>
+          <input type="file" id="file-input" accept=".kml,.kmz,.xml,*/*" multiple style="display:none;" onchange="handleFiles(this.files)" />
+          <button type="button" class="btn btn-gps" onclick="locateUser()">📍 Meu GPS</button>
+          <button type="button" class="btn btn-sketch" onclick="openSketchMode()">✏️ Croqui</button>
+          <button type="button" class="btn" onclick="toggleLabels()" id="btn-labels">🏷️ Rótulos: ON</button>
+          <button type="button" class="btn" onclick="fitAllNetworks()">🎯 Enquadrar</button>
         </div>
-    </div>
+      </div>
 
-    <!-- Container de Notificações Toast -->
-    <div id="toast-container" class="fixed bottom-5 right-5 z-[9999] flex flex-col gap-2 pointer-events-none"></div>
+      <div class="sidebar-section">
+        <div class="section-label">Localizar Ponto / Chave</div>
+        <input type="text" id="sidebar-search" placeholder="Ex: JAL05609, CC..." oninput="handleSearch(this.value)" />
+        <div id="search-results-box"></div>
+      </div>
 
-    <!-- Botão Flutuante Mobile para Abrir Barra Lateral -->
-    <button id="mobile-menu-btn" onclick="toggleSidebar(true)" class="md:hidden fixed top-3 left-3 z-[1001] bg-white text-slate-800 p-3 rounded-xl shadow-lg border border-slate-200 flex items-center gap-2 font-semibold text-sm active:scale-95 transition">
-        <i class="ph-bold ph-list text-lg text-blue-600"></i>
-        <span>Rede & Busca</span>
-    </button>
-
-    <!-- Backdrop Mobile -->
-    <div id="sidebar-backdrop" onclick="toggleSidebar(false)" class="fixed inset-0 bg-slate-900/50 z-[1001] hidden md:hidden backdrop-blur-xs"></div>
-
-    <!-- Barra Lateral (Sidebar) -->
-    <aside id="sidebar" class="fixed md:static inset-y-0 left-0 z-[1002] w-[88vw] max-w-[365px] md:w-[365px] bg-white border-r border-slate-200 flex flex-col h-full shadow-2xl md:shadow-none transform -translate-x-full md:translate-x-0 transition-transform duration-200 ease-out">
-        
-        <!-- Cabeçalho -->
-        <div class="p-4 border-b border-slate-200 flex items-center justify-between bg-slate-900 text-white shrink-0">
-            <div class="flex items-center gap-2.5">
-                <div class="bg-blue-600 p-2 rounded-xl flex items-center justify-center shadow-inner">
-                    <i class="ph-bold ph-lightning text-xl"></i>
-                </div>
-                <div>
-                    <h1 class="font-bold text-base leading-tight">GeoViewer KML/KMZ</h1>
-                    <p class="text-[11px] text-slate-400">Engine Canvas &bull; Zero Travamento</p>
-                </div>
-            </div>
-            <button onclick="toggleSidebar(false)" class="md:hidden p-2 text-slate-400 hover:text-white rounded-lg">
-                <i class="ph ph-x text-xl"></i>
-            </button>
+      <div class="sidebar-section" style="border-bottom:none; padding-bottom:4px;">
+        <div class="section-label">Camadas Carregadas (<span id="layer-count">0</span>)</div>
+      </div>
+      <div id="layers-list">
+        <div style="font-size:12px; color:#64748b; text-align:center; padding:16px 8px;">
+          Importe <strong>JAL.kmz</strong> ou <strong>SAB.kmz</strong> para ver os botões flutuantes coloridos.
         </div>
-
-        <!-- Importação de Arquivo -->
-        <div class="p-3 border-b border-slate-200 bg-slate-50 shrink-0">
-            <label for="file-input" class="flex flex-col items-center justify-center w-full py-2.5 px-4 border-2 border-dashed border-blue-300 hover:border-blue-500 bg-blue-50/60 hover:bg-blue-50 rounded-xl cursor-pointer transition group">
-                <div class="flex items-center gap-2 text-blue-700 font-semibold text-sm">
-                    <i class="ph-bold ph-folder-open text-lg group-hover:scale-110 transition-transform"></i>
-                    <span>Abrir Arquivo .KMZ ou .KML</span>
-                </div>
-                <span class="text-[11px] text-slate-500 mt-0.5 truncate max-w-full" id="loaded-filename">Ou arraste e solte na tela</span>
-                <input id="file-input" type="file" accept=".kml,.kmz,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz" class="hidden" onchange="handleFileSelect(event)">
-            </label>
-        </div>
-
-        <!-- Resumo Estatístico -->
-        <div class="grid grid-cols-3 gap-2 p-2.5 border-b border-slate-200 bg-white shrink-0">
-            <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-2 text-center">
-                <span class="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">Chaves/Pontos</span>
-                <span id="stat-points" class="text-sm font-bold text-slate-800">0</span>
-            </div>
-            <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-2 text-center">
-                <span class="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">Trechos</span>
-                <span id="stat-lines" class="text-sm font-bold text-slate-800">0</span>
-            </div>
-            <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-2 text-center">
-                <span class="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">Extensão</span>
-                <span id="stat-km" class="text-sm font-bold text-blue-600">0,0 km</span>
-            </div>
-        </div>
-
-        <!-- Campo de Busca Instantânea -->
-        <div class="p-2.5 border-b border-slate-200 shrink-0">
-            <div class="relative">
-                <i class="ph ph-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-base"></i>
-                <input type="text" id="search-input" oninput="handleSearch(this.value)" placeholder="Buscar nº da chave, trecho, poste..." class="w-full pl-9 pr-8 py-2 bg-slate-100 border border-slate-200 focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 rounded-xl text-sm outline-none transition">
-                <button id="clear-search-btn" onclick="clearSearch()" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5">
-                    <i class="ph-bold ph-x text-xs"></i>
-                </button>
-            </div>
-        </div>
-
-        <!-- Abas: Lista Virtualizada vs Camadas/Pastas -->
-        <div class="flex border-b border-slate-200 text-xs font-semibold shrink-0">
-            <button id="tab-btn-items" onclick="switchTab('items')" class="flex-1 py-2.5 text-center border-b-2 border-blue-600 text-blue-600 bg-blue-50/30 transition">
-                Elementos (<span id="items-count-badge">0</span>)
-            </button>
-            <button id="tab-btn-layers" onclick="switchTab('layers')" class="flex-1 py-2.5 text-center border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition">
-                Pastas & Filtros (<span id="layers-count-badge">0</span>)
-            </button>
-        </div>
-
-        <!-- Aba 1: Container de Virtual Scroll para Dezenas de Milhares de Itens -->
-        <div id="tab-items" class="flex-1 overflow-y-auto relative select-text" onscroll="onVirtualScroll()">
-            <div id="empty-state" class="text-center py-12 px-5">
-                <div class="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
-                    <i class="ph ph-map-pin-line text-2xl"></i>
-                </div>
-                <p class="text-sm font-medium text-slate-600">Nenhum arquivo carregado</p>
-                <p class="text-xs text-slate-400 mt-1">Abra um arquivo <strong>.kmz</strong> ou <strong>.kml</strong> para navegar pelos trechos e chaves sem travamentos.</p>
-            </div>
-            <!-- Espaçador total calculado dinamicamente (numItems * ITEM_HEIGHT) -->
-            <div id="virtual-spacer" class="relative w-full hidden">
-                <!-- Viewport onde os ~25 nós visíveis são reciclados -->
-                <div id="virtual-content" class="absolute top-0 left-0 right-0 px-2.5 py-1.5 space-y-1.5"></div>
-            </div>
-        </div>
-
-        <!-- Aba 2: Filtros por Geometria e Pastas -->
-        <div id="tab-layers" class="flex-1 overflow-y-auto p-3 hidden space-y-4 select-text">
-            <div>
-                <h3 class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">Exibição por Tipo</h3>
-                <div class="space-y-1.5 bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
-                    <label class="flex items-center justify-between cursor-pointer p-1 hover:bg-white rounded-lg transition">
-                        <span class="flex items-center gap-2 text-sm font-medium text-slate-700">
-                            <span class="w-3 h-3 rounded-full bg-amber-500 border border-white shadow-xs inline-block"></span>
-                            Chaves / Postes / Pontos
-                        </span>
-                        <input type="checkbox" id="filter-points" checked onchange="applyLayerFilters()" class="w-4 h-4 text-blue-600 rounded focus:ring-blue-500">
-                    </label>
-                    <label class="flex items-center justify-between cursor-pointer p-1 hover:bg-white rounded-lg transition">
-                        <span class="flex items-center gap-2 text-sm font-medium text-slate-700">
-                            <span class="w-3.5 h-1 bg-blue-600 rounded-full inline-block"></span>
-                            Linhas / Trechos de Rede
-                        </span>
-                        <input type="checkbox" id="filter-lines" checked onchange="applyLayerFilters()" class="w-4 h-4 text-blue-600 rounded focus:ring-blue-500">
-                    </label>
-                    <label class="flex items-center justify-between cursor-pointer p-1 hover:bg-white rounded-lg transition">
-                        <span class="flex items-center gap-2 text-sm font-medium text-slate-700">
-                            <span class="w-3 h-3 rounded-xs bg-emerald-500/40 border border-emerald-600 inline-block"></span>
-                            Polígonos / Áreas
-                        </span>
-                        <input type="checkbox" id="filter-polygons" checked onchange="applyLayerFilters()" class="w-4 h-4 text-blue-600 rounded focus:ring-blue-500">
-                    </label>
-                </div>
-            </div>
-
-            <div>
-                <div class="flex items-center justify-between mb-2">
-                    <h3 class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Pastas do KML</h3>
-                    <div class="flex gap-2 text-[11px]">
-                        <button onclick="toggleAllFolders(true)" class="text-blue-600 hover:underline font-medium">Ligar Todas</button>
-                        <span class="text-slate-300">|</span>
-                        <button onclick="toggleAllFolders(false)" class="text-slate-500 hover:underline font-medium">Desligar</button>
-                    </div>
-                </div>
-                <div id="folders-list" class="space-y-1">
-                    <p class="text-xs text-slate-400 italic py-2">Carregue um arquivo para listar as pastas.</p>
-                </div>
-            </div>
-        </div>
-
-        <!-- Rodapé -->
-        <div class="p-2.5 border-t border-slate-200 bg-slate-50 text-[11px] text-slate-500 flex items-center justify-between shrink-0">
-            <span id="zoom-indicator" class="font-mono font-semibold text-slate-600">Zoom: 4</span>
-            <button onclick="fitMapToData()" class="text-blue-600 hover:text-blue-800 font-semibold flex items-center gap-1">
-                <i class="ph-bold ph-corners-out"></i> Centralizar Rede
-            </button>
-        </div>
+      </div>
     </aside>
 
-    <!-- Área Principal do Mapa -->
-    <main class="flex-1 relative h-full w-full bg-slate-900">
-        
-        <!-- Container do Mapa Leaflet -->
-        <div id="map" class="h-full w-full z-0"></div>
-
-        <!-- Barra de Controles Flutuantes (Topo Direito) -->
-        <div class="fixed top-3 right-3 z-[1000] flex flex-wrap items-center justify-end gap-2 max-w-[calc(100vw-145px)] md:max-w-none">
-            
-            <!-- Alternador de Rótulos (Auto >= 16 / Forçar ON / OFF) -->
-            <button id="toggle-labels-btn" onclick="cycleLabelMode()" class="bg-white/95 backdrop-blur-xs hover:bg-white text-slate-800 px-3 py-2 rounded-xl shadow-md border border-slate-200 flex items-center gap-1.5 text-xs sm:text-sm font-semibold transition active:scale-95" title="Alternar exibição dos números das chaves no mapa">
-                <i id="labels-icon" class="ph-fill ph-tag text-blue-600 text-base"></i>
-                <span id="labels-text">Rótulos: Auto (Z16+)</span>
-            </button>
-
-            <!-- Seletor de Mapa Base (Ruas / Satélite / Escuro) -->
-            <div class="bg-white/95 backdrop-blur-xs p-1 rounded-xl shadow-md border border-slate-200 flex items-center text-xs font-semibold">
-                <button id="btn-base-osm" onclick="setBaseMap('osm')" class="px-2.5 py-1.5 rounded-lg bg-blue-600 text-white transition flex items-center gap-1" title="Mapa de Ruas">
-                    <i class="ph-bold ph-road-horizon"></i>
-                    <span class="hidden sm:inline">Ruas</span>
-                </button>
-                <button id="btn-base-sat" onclick="setBaseMap('sat')" class="px-2.5 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100 transition flex items-center gap-1" title="Imagem de Satélite">
-                    <i class="ph-bold ph-globe-hemisphere-west"></i>
-                    <span class="hidden sm:inline">Satélite</span>
-                </button>
-                <button id="btn-base-dark" onclick="setBaseMap('dark')" class="px-2.5 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100 transition flex items-center gap-1" title="Modo Escuro (Destaca Redes)">
-                    <i class="ph-bold ph-moon"></i>
-                    <span class="hidden sm:inline">Escuro</span>
-                </button>
-            </div>
-
-            <!-- Botão Minha Localização (GPS) -->
-            <button onclick="locateUser()" class="bg-white/95 backdrop-blur-xs hover:bg-white text-slate-800 p-2.5 rounded-xl shadow-md border border-slate-200 flex items-center justify-center transition active:scale-95" title="Minha Localização (GPS)">
-                <i class="ph-bold ph-navigation-arrow text-base text-blue-600"></i>
-            </button>
-
-            <!-- Botão Centralizar Rede -->
-            <button onclick="fitMapToData()" class="bg-white/95 backdrop-blur-xs hover:bg-white text-slate-800 p-2.5 rounded-xl shadow-md border border-slate-200 flex items-center justify-center transition active:scale-95" title="Centralizar na Rede Carregada">
-                <i class="ph-bold ph-corners-out text-base text-slate-700"></i>
-            </button>
+    <main id="workspace">
+      <div id="floating-controls">
+        <div class="floating-row">
+          <button type="button" class="float-btn" onclick="toggleSidebar()">☰ Menu</button>
+          <button type="button" class="float-btn float-btn-import" onclick="triggerFilePicker()">📂 Importar</button>
+          <button type="button" class="float-btn float-btn-gps" onclick="locateUser()">📍 GPS</button>
+          <button type="button" class="float-btn" onclick="fitAllNetworks()">🎯 Tudo</button>
+          <button type="button" class="float-btn" onclick="toggleLabels()" id="float-btn-labels" title="Ativar/desativar rótulos de chaves e pontos">🏷️ Rótulos: ON</button>
+          <button type="button" class="float-btn float-btn-sketch" onclick="openSketchMode()">✏️ Croqui</button>
         </div>
+        <div id="kml-floating-pills"></div>
+      </div>
 
-        <!-- Tela de Boas-Vindas Flutuante -->
-        <div id="welcome-card" class="absolute inset-0 z-[500] pointer-events-none flex items-center justify-center p-4">
-            <div class="bg-white/95 backdrop-blur-md border border-slate-200 shadow-2xl rounded-2xl p-6 max-w-md w-full text-center pointer-events-auto">
-                <div class="w-14 h-14 bg-blue-100 text-blue-600 rounded-2xl flex items-center justify-center mx-auto mb-4">
-                    <i class="ph-duotone ph-file-zip text-3xl"></i>
-                </div>
-                <h2 class="text-lg font-bold text-slate-900">Importe seu KML ou KMZ de Rede</h2>
-                <p class="text-sm text-slate-500 mt-1.5 mb-5">
-                    Arquitetura otimizada para arquivos pesados com dezenas de milhares de trechos, postes e chaves sem travar o navegador.
-                </p>
-                <label for="file-input" class="inline-flex items-center justify-center gap-2 w-full py-3 px-5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl shadow-lg shadow-blue-600/25 cursor-pointer transition active:scale-98">
-                    <i class="ph-bold ph-upload-simple text-lg"></i>
-                    <span>Selecionar Arquivo (.kmz / .kml)</span>
-                </label>
-            </div>
+      <div id="map"></div>
+
+      <div id="quick-inspect-card">
+        <div class="inspect-header">
+          <div>
+            <div class="inspect-title" id="inspect-title">Ativo</div>
+            <div class="inspect-sub" id="inspect-sub">Rede</div>
+          </div>
+          <button type="button" class="icon-btn" onclick="closeInspectCard()">✕</button>
         </div>
-
-        <!-- Modal de Progresso Assíncrono (Time-Sliced Progress) -->
-        <div id="loading-overlay" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[9998] hidden items-center justify-center p-4">
-            <div class="bg-white rounded-2xl p-6 shadow-2xl max-w-sm w-full border border-slate-200">
-                <div class="flex items-center gap-3 mb-3">
-                    <div class="w-6 h-6 border-3 border-blue-600 border-t-transparent rounded-full animate-spin shrink-0"></div>
-                    <h3 class="font-bold text-sm text-slate-900" id="loading-title">Processando arquivo...</h3>
-                </div>
-                <p class="text-xs text-slate-500 mb-3 font-medium" id="loading-text">Preparando leitura...</p>
-                
-                <!-- Barra de Progresso Real -->
-                <div class="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden border border-slate-200">
-                    <div id="loading-bar" class="bg-blue-600 h-full rounded-full transition-all duration-75" style="width: 0%"></div>
-                </div>
-                <div class="flex justify-between items-center mt-2 text-[11px] text-slate-400 font-mono">
-                    <span id="loading-counter">0 / 0</span>
-                    <span id="loading-percent">0%</span>
-                </div>
-            </div>
+        <div class="inspect-coords" id="inspect-coords">0.000000, 0.000000</div>
+        <div class="inspect-actions">
+          <a id="inspect-gmaps" href="#" target="_blank" class="inspect-link">🧭 Google Maps</a>
+          <button type="button" class="inspect-btn" onclick="copyInspectCoords()">📋 Copiar Coord</button>
+          <button type="button" class="inspect-btn" onclick="openSketchMode()">✏️ Croqui aqui</button>
         </div>
+      </div>
 
+      <div id="sketch-overlay"><canvas id="sketch-canvas"></canvas></div>
+
+      <div id="sketch-toolbar">
+        <button type="button" class="tool-btn selected" data-tool="pen" onclick="setTool('pen', this)">✏️ Livre</button>
+        <button type="button" class="tool-btn" data-tool="line" onclick="setTool('line', this)">📏 Linha</button>
+        <button type="button" class="tool-btn" data-tool="arrow" onclick="setTool('arrow', this)">↗️ Seta</button>
+        <button type="button" class="tool-btn" data-tool="text" onclick="setTool('text', this)">🔤 Texto</button>
+        <div style="display:flex; gap:5px; align-items:center; margin: 0 4px;">
+          <div class="color-dot selected" style="background:#ef4444;" onclick="setColor('#ef4444', this)"></div>
+          <div class="color-dot" style="background:#facc15;" onclick="setColor('#facc15', this)"></div>
+          <div class="color-dot" style="background:#38bdf8;" onclick="setColor('#38bdf8', this)"></div>
+          <div class="color-dot" style="background:#22c55e;" onclick="setColor('#22c55e', this)"></div>
+          <div class="color-dot" style="background:#ffffff;" onclick="setColor('#ffffff', this)"></div>
+        </div>
+        <button type="button" class="tool-btn" onclick="undoSketch()">↩️ Desfazer</button>
+        <button type="button" class="tool-btn" onclick="clearSketch()">🗑️ Limpar</button>
+        <button type="button" class="btn-export-wm" onclick="exportSketchWithWatermark()">📸 Exportar c/ Marca d'Água</button>
+        <button type="button" class="btn-close-sketch" onclick="closeSketchMode()">✕</button>
+      </div>
     </main>
+  </div>
 
-    <script>
-        // =========================================================================
-        // ESTADO GLOBAL E ESTRUTURAS DE DADOS LEVES (ZERO DOM OVERHEAD)
-        // =========================================================================
-        let map;
-        let baseLayers = {};
-        let currentBaseLayer = 'osm';
-        let networkCanvasLayer;
-        let userLocationMarker = null;
+  <footer id="status-bar">
+    <span id="status-text">Pronto • Rótulos ativos para chaves e pontos (linhas sem rótulo).</span>
+    <span id="coord-text">-20.26890, -50.54940</span>
+  </footer>
 
-        // Dados armazenados em estruturas planas e leves
-        let allFeatures = [];        // Array de objetos leves com bbox pré-calculado
-        let filteredFeatures = [];   // Subconjunto filtrado para a lista virtualizada
-        let folderList = [];         // Array de pastas: [{ id, name, visible, count }]
-        let folderNameToId = {};     // Mapa rápido nome -> folderId
-        let globalBounds = null;     // { minLat, maxLat, minLng, maxLng }
-        let selectedFeatureId = -1;  // ID do elemento atualmente destacado/selecionado
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
 
-        // Modos de Rótulos: 'auto' (zoom >= 16), 'on' (sempre visível na viewport), 'off' (oculto)
-        let labelMode = 'auto';
+  <script>
+    function setStatus(msg) {
+      const el = document.getElementById('status-text');
+      if (el) el.textContent = msg;
+    }
 
-        // Constantes do Virtual Scroll
-        const ITEM_HEIGHT = 56; // Altura fixa em px de cada item da lista lateral
-        let currentSearchQuery = '';
+    function toggleSidebar() {
+      document.getElementById('sidebar').classList.toggle('open');
+      if (window.map) setTimeout(() => window.map.invalidateSize(), 220);
+    }
 
-        // =========================================================================
-        // CAMADA CUSTOMIZADA HTML5 CANVAS (VIEWPORT CULLING + LOD + HIT-TEST)
-        // =========================================================================
-        const FastNetworkCanvasLayer = L.Layer.extend({
-            onAdd: function(map) {
-                this._map = map;
-                this._canvas = L.DomUtil.create('canvas', 'leaflet-zoom-animated');
-                this._canvas.style.pointerEvents = 'none'; // Cliques passam para o mapa (hit-test customizado)
-                
-                const pane = map.getPanes().overlayPane;
-                pane.appendChild(this._canvas);
+    function triggerFilePicker() {
+      const input = document.getElementById('file-input');
+      if (!input) return;
+      input.value = '';
+      input.click();
+    }
 
-                map.on('moveend zoomend resize', this._reset, this);
-                if (map.options.zoomAnimation && L.Browser.any3d) {
-                    map.on('zoomanim', this._animateZoom, this);
-                }
+    const layerThemes = [
+      { bg: '#0284c7', text: '#ffffff', stroke: '#38bdf8', ccStroke: '#bae6fd', ccBg: '#0369a1', dash: null, weight: 4 },
+      { bg: '#16a34a', text: '#ffffff', stroke: '#4ade80', ccStroke: '#bbf7d0', ccBg: '#15803d', dash: null, weight: 4 },
+      { bg: '#d97706', text: '#090d16', stroke: '#fbbf24', ccStroke: '#fef08a', ccBg: '#b45309', dash: null, weight: 4 },
+      { bg: '#e11d48', text: '#ffffff', stroke: '#fb7185', ccStroke: '#fecdd3', ccBg: '#be123c', dash: null, weight: 4 },
+      { bg: '#9333ea', text: '#ffffff', stroke: '#c084fc', ccStroke: '#e9d5ff', ccBg: '#7e22ce', dash: '8, 5', weight: 4 },
+      { bg: '#0d9488', text: '#ffffff', stroke: '#2dd4bf', ccStroke: '#99f6e4', ccBg: '#0f766e', dash: '6, 4', weight: 4 },
+      { bg: '#ea580c', text: '#ffffff', stroke: '#fb923c', ccStroke: '#fed7aa', ccBg: '#c2410c', dash: '10, 4', weight: 4 }
+    ];
 
-                this._reset();
-            },
+    function getThemeForIndex(idx) {
+      return layerThemes[idx % layerThemes.length];
+    }
 
-            onRemove: function(map) {
-                L.DomUtil.remove(this._canvas);
-                map.off('moveend zoomend resize', this._reset, this);
-                if (map.options.zoomAnimation) {
-                    map.off('zoomanim', this._animateZoom, this);
-                }
-            },
+    // Ignora identificadores numéricos puros longos (7+ dígitos, ex: 29342432, 29342433)
+    function shouldIgnoreItem(name) {
+      if (!name) return false;
+      return /^\d{7,}$/.test(name.trim());
+    }
 
-            _animateZoom: function(e) {
-                const scale = this._map.getZoomScale(e.zoom);
-                const offset = this._map._latLngBoundsToNewLayerBounds(this._map.getBounds(), e.zoom, e.center).min;
-                L.DomUtil.setTransform(this._canvas, offset, scale);
-            },
+    function isCcItem(text) {
+      if (!text) return false;
+      return /(?:^|[\s\-_/|:;,(])CC(?:$|[\s\-_/|:;,.()0-9])/i.test(text.trim()) || /\bCC\b/i.test(text);
+    }
 
-            _reset: function() {
-                if (!this._map) return;
-                const topLeft = this._map.containerPointToLayerPoint([0, 0]);
-                L.DomUtil.setPosition(this._canvas, topLeft);
+    let map = null;
+    let canvasRenderer = null;
+    let activeInspectLatLng = null;
 
-                const size = this._map.getSize();
-                const dpr = Math.min(window.devicePixelRatio || 1, 2); // Limita DPR a 2x para máxima fluidez
+    function openInspectCard(title, network, latlng, colorHex) {
+      activeInspectLatLng = latlng;
+      document.getElementById('inspect-title').textContent = title || 'Ponto / Trecho';
+      const subEl = document.getElementById('inspect-sub');
+      subEl.textContent = network || 'Camada KML/KMZ';
+      subEl.style.color = colorHex || '#38bdf8';
+      document.getElementById('inspect-coords').textContent = `${latlng[0].toFixed(6)}, ${latlng[1].toFixed(6)}`;
+      document.getElementById('inspect-gmaps').href = `https://www.google.com/maps/dir/?api=1&destination=${latlng[0]},${latlng[1]}`;
+      document.getElementById('quick-inspect-card').classList.add('active');
+    }
 
-                this._canvas.width = size.x * dpr;
-                this._canvas.height = size.y * dpr;
-                this._canvas.style.width = size.x + 'px';
-                this._canvas.style.height = size.y + 'px';
+    function closeInspectCard() {
+      document.getElementById('quick-inspect-card').classList.remove('active');
+    }
 
-                this._dpr = dpr;
-                this.requestRedraw();
-            },
+    function copyInspectCoords() {
+      if (!activeInspectLatLng) return;
+      const txt = `${activeInspectLatLng[0].toFixed(6)}, ${activeInspectLatLng[1].toFixed(6)}`;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(() => setStatus(`Coordenada copiada: ${txt}`)).catch(() => {});
+      }
+    }
 
-            requestRedraw: function() {
-                if (this._rafId) cancelAnimationFrame(this._rafId);
-                this._rafId = requestAnimationFrame(() => this._draw());
-            },
+    // Camada Canvas dedicada: desenha rótulos apenas de chaves/pontos (nunca de linhas/áreas)
+    const LabelCanvasLayer = L.Layer.extend({
+      onAdd: function (mapInstance) {
+        this._map = mapInstance;
+        this._canvas = document.createElement('canvas');
+        this._canvas.style.position = 'absolute';
+        this._canvas.style.top = '0';
+        this._canvas.style.left = '0';
+        this._canvas.style.pointerEvents = 'none';
+        this._canvas.style.zIndex = '650';
+        mapInstance.getPanes().overlayPane.appendChild(this._canvas);
+        mapInstance.on('moveend zoomend viewreset resize', this._redraw, this);
+        this._redraw();
+      },
+      onRemove: function (mapInstance) {
+        mapInstance.off('moveend zoomend viewreset resize', this._redraw, this);
+        if (this._canvas && this._canvas.parentNode) {
+          this._canvas.parentNode.removeChild(this._canvas);
+        }
+      },
+      redraw: function () {
+        this._redraw();
+      },
+      _redraw: function () {
+        if (!this._map || !this._canvas) return;
+        const size = this._map.getSize();
+        const topLeft = this._map.containerPointToLayerPoint([0, 0]);
+        L.DomUtil.setPosition(this._canvas, topLeft);
+        if (this._canvas.width !== size.x || this._canvas.height !== size.y) {
+          this._canvas.width = size.x;
+          this._canvas.height = size.y;
+        }
+        const ctx = this._canvas.getContext('2d');
+        ctx.clearRect(0, 0, size.x, size.y);
 
-            _draw: function() {
-                if (!this._map || !this._canvas) return;
+        if (labelMode !== 'on') return;
 
-                const ctx = this._canvas.getContext('2d');
-                const size = this._map.getSize();
-                const dpr = this._dpr || 1;
+        const zoom = this._map.getZoom();
+        const step = zoom >= 17 ? 1 : (zoom >= 15 ? 2 : 4);
+        ctx.font = zoom >= 17 ? 'bold 11px Segoe UI, sans-serif' : 'bold 10px Segoe UI, sans-serif';
+        ctx.textBaseline = 'middle';
 
-                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-                ctx.clearRect(0, 0, size.x, size.y);
+        for (let n = 0; n < networks.length; n++) {
+          const net = networks[n];
+          if (!net.visible || !net.labels) continue;
+          const lbls = net.labels;
+          for (let i = 0; i < lbls.length; i += step) {
+            const item = lbls[i];
+            const pt = this._map.latLngToContainerPoint(item.latlng);
+            if (pt.x < -90 || pt.x > size.x + 90 || pt.y < -30 || pt.y > size.y + 30) continue;
 
-                if (allFeatures.length === 0) return;
+            const text = item.text;
+            const w = ctx.measureText(text).width;
+            const boxX = pt.x + 8;
+            const boxY = pt.y - 9;
 
-                const zoom = this._map.getZoom();
-                const bounds = this._map.getBounds();
-                // Margem de 10% ao redor da viewport para evitar cortes nas bordas
-                const padLat = (bounds.getNorth() - bounds.getSouth()) * 0.1;
-                const padLng = (bounds.getEast() - bounds.getWest()) * 0.1;
+            ctx.fillStyle = item.isCc ? (net.theme.ccBg || '#0f172a') : 'rgba(9, 13, 22, 0.88)';
+            ctx.strokeStyle = item.color;
+            ctx.lineWidth = item.isCc ? 1.6 : 1;
 
-                const viewMinLat = bounds.getSouth() - padLat;
-                const viewMaxLat = bounds.getNorth() + padLat;
-                const viewMinLng = bounds.getWest() - padLng;
-                const viewMaxLng = bounds.getEast() + padLng;
+            ctx.beginPath();
+            ctx.roundRect(boxX, boxY, w + 8, 18, 4);
+            ctx.fill();
+            ctx.stroke();
 
-                const showPointsFilter = document.getElementById('filter-points').checked;
-                const showLinesFilter = document.getElementById('filter-lines').checked;
-                const showPolygonsFilter = document.getElementById('filter-polygons').checked;
+            ctx.fillStyle = item.isCc ? '#ffffff' : '#f8fafc';
+            ctx.fillText(text, boxX + 4, pt.y);
+          }
+        }
+      }
+    });
 
-                // Regras de LOD (Level of Detail) por Zoom
-                const drawPointsLOD = showPointsFilter && (zoom >= 13 || allFeatures.length <= 1500);
-                const drawLabelsLOD = (labelMode === 'on') || (labelMode === 'auto' && zoom >= 16);
-                const simplifyStep = zoom < 11 ? 4 : (zoom < 13 ? 2 : 1);
+    let labelCanvasLayer = null;
 
-                const visiblePointsForLabels = [];
-                const isDarkBase = (currentBaseLayer === 'sat' || currentBaseLayer === 'dark');
+    function initMap() {
+      if (typeof L === 'undefined') {
+        setStatus('Modo offline: Leaflet não carregado.');
+        return;
+      }
+      try {
+        canvasRenderer = L.canvas({ padding: 0.5 });
+        map = L.map('map', {
+          zoomControl: true,
+          preferCanvas: true,
+          renderer: canvasRenderer
+        }).setView([-20.2689, -50.5494], 15);
+        window.map = map;
 
-                ctx.lineCap = 'round';
-                ctx.lineJoin = 'round';
+        const satelite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+          maxZoom: 20, crossOrigin: true, attribution: 'Esri'
+        }).addTo(map);
 
-                // 1. PASSADA: POLÍGONOS E LINHAS (Trechos da Rede)
-                for (let i = 0, len = allFeatures.length; i < len; i++) {
-                    const f = allFeatures[i];
-                    if (!folderList[f.folderId].visible) continue;
-
-                    // Viewport Culling ultrarrápido via Bounding Box
-                    if (f.maxLat < viewMinLat || f.minLat > viewMaxLat || f.maxLng < viewMinLng || f.minLng > viewMaxLng) {
-                        continue;
-                    }
-
-                    if (f.type === 'line' && showLinesFilter) {
-                        const coords = f.coords;
-                        const cLen = coords.length;
-                        if (cLen < 4) continue;
-
-                        ctx.beginPath();
-                        ctx.strokeStyle = f.id === selectedFeatureId ? '#ef4444' : f.color;
-                        ctx.lineWidth = f.id === selectedFeatureId ? (f.width + 3) : (zoom >= 15 ? f.width : Math.max(1.5, f.width - 0.5));
-
-                        const p0 = this._map.latLngToContainerPoint([coords[0], coords[1]]);
-                        ctx.moveTo(p0.x, p0.y);
-
-                        const step = simplifyStep * 2;
-                        for (let j = 2; j < cLen; j += step) {
-                            const pt = this._map.latLngToContainerPoint([coords[j], coords[j + 1]]);
-                            ctx.lineTo(pt.x, pt.y);
-                        }
-                        // Garante que o último vértice seja sempre desenhado
-                        if ((cLen - 2) % step !== 0) {
-                            const pLast = this._map.latLngToContainerPoint([coords[cLen - 2], coords[cLen - 1]]);
-                            ctx.lineTo(pLast.x, pLast.y);
-                        }
-                        ctx.stroke();
-
-                    } else if (f.type === 'polygon' && showPolygonsFilter) {
-                        const coords = f.coords;
-                        const cLen = coords.length;
-                        if (cLen < 6) continue;
-
-                        ctx.beginPath();
-                        const p0 = this._map.latLngToContainerPoint([coords[0], coords[1]]);
-                        ctx.moveTo(p0.x, p0.y);
-
-                        for (let j = 2; j < cLen; j += 2) {
-                            const pt = this._map.latLngToContainerPoint([coords[j], coords[j + 1]]);
-                            ctx.lineTo(pt.x, pt.y);
-                        }
-                        ctx.closePath();
-                        ctx.fillStyle = f.color + '33'; // ~20% opacidade
-                        ctx.fill();
-                        ctx.strokeStyle = f.id === selectedFeatureId ? '#ef4444' : f.color;
-                        ctx.lineWidth = f.id === selectedFeatureId ? 3 : 1.5;
-                        ctx.stroke();
-                    }
-                }
-
-                // 2. PASSADA: PONTOS / CHAVES / POSTES (Por cima das linhas)
-                if (drawPointsLOD) {
-                    const radius = zoom >= 16 ? 5.5 : (zoom >= 14 ? 4 : 2.8);
-
-                    for (let i = 0, len = allFeatures.length; i < len; i++) {
-                        const f = allFeatures[i];
-                        if (f.type !== 'point') continue;
-                        if (!folderList[f.folderId].visible) continue;
-
-                        if (f.maxLat < viewMinLat || f.minLat > viewMaxLat || f.maxLng < viewMinLng || f.minLng > viewMaxLng) {
-                            continue;
-                        }
-
-                        const pt = this._map.latLngToContainerPoint([f.coords[0], f.coords[1]]);
-                        const isSelected = (f.id === selectedFeatureId);
-
-                        ctx.beginPath();
-                        ctx.arc(pt.x, pt.y, isSelected ? radius + 3 : radius, 0, Math.PI * 2);
-                        ctx.fillStyle = isSelected ? '#ef4444' : f.color;
-                        ctx.fill();
-
-                        if (zoom >= 14 || isSelected) {
-                            ctx.lineWidth = isSelected ? 2.5 : 1.5;
-                            ctx.strokeStyle = isDarkBase ? '#0f172a' : '#ffffff';
-                            ctx.stroke();
-                        }
-
-                        if (drawLabelsLOD && f.name && visiblePointsForLabels.length < 150) {
-                            visiblePointsForLabels.push({ name: f.name, x: pt.x, y: pt.y, isSelected });
-                        }
-                    }
-                }
-
-                // 3. PASSADA: RÓTULOS DE TEXTO NO CANVAS (Máx ~150 rótulos visíveis, zero DOM)
-                if (drawLabelsLOD && visiblePointsForLabels.length > 0) {
-                    ctx.font = '600 11px Inter, sans-serif';
-                    ctx.textAlign = 'center';
-                    ctx.textBaseline = 'bottom';
-
-                    // Grade simples de colisão para evitar textos sobrepostos
-                    const occupiedBoxes = [];
-
-                    for (let i = 0; i < visiblePointsForLabels.length; i++) {
-                        const item = visiblePointsForLabels[i];
-                        const textWidth = ctx.measureText(item.name).width;
-                        const boxW = textWidth + 8;
-                        const boxH = 16;
-                        const boxX = item.x - boxW / 2;
-                        const boxY = item.y - 9 - boxH;
-
-                        // Verifica colisão com rótulos já desenhados (exceto se estiver selecionado)
-                        if (!item.isSelected) {
-                            let collides = false;
-                            for (let k = 0; k < occupiedBoxes.length; k++) {
-                                const b = occupiedBoxes[k];
-                                if (boxX < b.x + b.w && boxX + boxW > b.x && boxY < b.y + b.h && boxY + boxH > b.y) {
-                                    collides = true;
-                                    break;
-                                }
-                            }
-                            if (collides) continue;
-                        }
-
-                        occupiedBoxes.push({ x: boxX, y: boxY, w: boxW, h: boxH });
-
-                        // Fundo arredondado do rótulo
-                        ctx.fillStyle = item.isSelected ? 'rgba(220, 38, 38, 0.95)' : 'rgba(15, 23, 42, 0.86)';
-                        ctx.beginPath();
-                        ctx.roundRect(boxX, boxY, boxW, boxH, 4);
-                        ctx.fill();
-
-                        // Texto do número da chave
-                        ctx.fillStyle = '#ffffff';
-                        ctx.fillText(item.name, item.x, item.y - 11);
-                    }
-                }
-            }
+        const osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          maxZoom: 20, crossOrigin: true, attribution: 'OSM'
         });
 
-        // =========================================================================
-        // INICIALIZAÇÃO DO MAPA E EVENTOS DE INTERAÇÃO (HIT-TEST)
-        // =========================================================================
-        window.onload = function() {
-            initMap();
-            setupDragAndDrop();
+        L.control.layers({ 'Satélite (Esri)': satelite, 'Mapa de Ruas (OSM)': osmLayer }, null, { position: 'topright' }).addTo(map);
+
+        labelCanvasLayer = new LabelCanvasLayer().addTo(map);
+
+        map.on('mousemove', e => {
+          document.getElementById('coord-text').textContent = `${e.latlng.lat.toFixed(6)}, ${e.latlng.lng.toFixed(6)}`;
+        });
+      } catch (err) {
+        setStatus('Erro ao iniciar mapa: ' + err.message);
+      }
+    }
+
+    initMap();
+
+    const networks = [];
+    const searchableItems = [];
+    let labelMode = 'on'; // Ativo por padrão para nomes de chaves e pontos
+    let userMarker = null;
+
+    function locateUser() {
+      if (!map || !navigator.geolocation) return;
+      setStatus('Obtendo GPS...');
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          const { latitude, longitude, accuracy } = pos.coords;
+          map.setView([latitude, longitude], 18);
+          if (userMarker) map.removeLayer(userMarker);
+          userMarker = L.circleMarker([latitude, longitude], {
+            renderer: canvasRenderer, radius: 8, fillColor: '#10b981', color: '#ffffff', weight: 3, fillOpacity: 1
+          }).addTo(map);
+          openInspectCard('Minha Posição GPS', `Precisão ~${Math.round(accuracy)}m`, [latitude, longitude], '#10b981');
+          setStatus(`GPS ativo (~${Math.round(accuracy)}m)`);
+        },
+        err => alert('Falha no GPS: ' + err.message),
+        { enableHighAccuracy: true, timeout: 10000 }
+      );
+    }
+
+    async function handleFiles(fileList) {
+      if (!fileList || fileList.length === 0) return;
+      if (!map) initMap();
+      if (!map) return;
+
+      for (let i = 0; i < fileList.length; i++) {
+        const file = fileList[i];
+        const lowerName = (file.name || '').toLowerCase();
+        setStatus(`Lendo ${file.name}...`);
+
+        try {
+          let kmlText = '';
+          if (lowerName.endsWith('.kmz')) {
+            if (typeof JSZip === 'undefined') {
+              alert('JSZip não carregado.');
+              continue;
+            }
+            const buf = await file.arrayBuffer();
+            const zip = await JSZip.loadAsync(buf);
+            const entries = Object.values(zip.files).filter(f => !f.dir && f.name.toLowerCase().endsWith('.kml'));
+            entries.sort((a, b) => a.name.length - b.name.length);
+            if (!entries.length) {
+              alert(`Nenhum .kml encontrado em ${file.name}`);
+              continue;
+            }
+            kmlText = await entries[0].async('string');
+          } else {
+            kmlText = await file.text();
+          }
+
+          if (!kmlText || !kmlText.trim()) continue;
+          parseAndAddKmlFast(file.name, kmlText);
+        } catch (err) {
+          alert(`Erro ao ler ${file.name}: ${err.message}`);
+        }
+      }
+
+      renderLayersList();
+      renderFloatingKmlPills();
+      if (labelCanvasLayer) labelCanvasLayer.redraw();
+      const inp = document.getElementById('file-input');
+      if (inp) inp.value = '';
+    }
+
+    function parseCoordsFast(coordStr) {
+      const out = [];
+      const tokens = coordStr.trim().split(/\s+/);
+      for (let i = 0; i < tokens.length; i++) {
+        const parts = tokens[i].split(',');
+        if (parts.length < 2) continue;
+        const lng = parseFloat(parts[0]);
+        const lat = parseFloat(parts[1]);
+        if (!Number.isNaN(lat) && !Number.isNaN(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) {
+          out.push([lat, lng]);
+        }
+      }
+      return out;
+    }
+
+    function parseAndAddKmlFast(fileName, kmlText) {
+      const cleanXml = kmlText.replace(/^\uFEFF/, '').trim();
+      const xml = new DOMParser().parseFromString(cleanXml, 'text/xml');
+      if (xml.getElementsByTagName('parsererror').length > 0) {
+        alert(`XML inválido em ${fileName}`);
+        return;
+      }
+
+      const theme = getThemeForIndex(networks.length);
+      const layerGroup = L.layerGroup().addTo(map);
+      const bounds = [];
+      const netLabels = []; // Apenas rótulos de chaves / pontos
+      let countItems = 0;
+      let countCc = 0;
+
+      const placemarks = xml.getElementsByTagName('Placemark');
+      const totalPm = placemarks.length;
+
+      for (let i = 0; i < totalPm; i++) {
+        const pm = placemarks[i];
+        const nameNode = pm.getElementsByTagName('name')[0];
+        const descNode = pm.getElementsByTagName('description')[0];
+        const rawName = nameNode ? (nameNode.textContent || '').trim() : '';
+        const desc = descNode ? (descNode.textContent || '').trim() : '';
+        const validName = shouldIgnoreItem(rawName) ? '' : rawName;
+
+        const ccFlag = isCcItem(validName) || isCcItem(desc);
+        if (ccFlag) countCc++;
+
+        const activeStroke = ccFlag ? theme.ccStroke : theme.stroke;
+
+        // 1. Pontos / Chaves (com rótulo se houver nome válido)
+        const pts = pm.getElementsByTagName('Point');
+        for (let p = 0; p < pts.length; p++) {
+          const cNode = pts[p].getElementsByTagName('coordinates')[0];
+          if (!cNode || !cNode.textContent) continue;
+          const coords = parseCoordsFast(cNode.textContent);
+          for (let k = 0; k < coords.length; k++) {
+            const ll = coords[k];
+            const marker = L.circleMarker(ll, {
+              renderer: canvasRenderer,
+              radius: ccFlag ? 7 : 5.5,
+              fillColor: activeStroke,
+              color: ccFlag ? '#ffffff' : '#090d16',
+              weight: ccFlag ? 2.4 : 1.8,
+              fillOpacity: 1
+            }).addTo(layerGroup);
+
+            const itemLabel = validName || `Chave/Ponto ${countItems + 1}`;
+            marker.on('click', () => openInspectCard(itemLabel, fileName + (ccFlag ? ' • CC' : ''), ll, activeStroke));
+            if (validName) {
+              searchableItems.push({ label: validName, network: fileName, latlng: ll, color: activeStroke });
+              netLabels.push({ text: validName, latlng: ll, color: activeStroke, isCc: ccFlag });
+            }
+            bounds.push(ll);
+            countItems++;
+          }
+        }
+
+        // 2. Linhas / Trechos (visíveis no mapa, SEM rótulo)
+        const lines = pm.getElementsByTagName('LineString');
+        for (let l = 0; l < lines.length; l++) {
+          const cNode = lines[l].getElementsByTagName('coordinates')[0];
+          if (!cNode || !cNode.textContent) continue;
+          const coords = parseCoordsFast(cNode.textContent);
+          if (coords.length > 1) {
+            const polyLine = L.polyline(coords, {
+              renderer: canvasRenderer,
+              color: activeStroke,
+              weight: ccFlag ? theme.weight + 2 : theme.weight,
+              dashArray: ccFlag ? null : theme.dash
+            }).addTo(layerGroup);
+
+            const midPt = coords[Math.floor(coords.length / 2)];
+            const lineLabel = validName || `Trecho ${countItems + 1}`;
+            polyLine.on('click', e => {
+              const pt = e.latlng ? [e.latlng.lat, e.latlng.lng] : midPt;
+              openInspectCard(lineLabel, fileName + (ccFlag ? ' • CC' : ''), pt, activeStroke);
+            });
+            if (validName) {
+              searchableItems.push({ label: validName, network: fileName, latlng: midPt, color: activeStroke });
+            }
+            for (let b = 0; b < coords.length; b++) bounds.push(coords[b]);
+            countItems++;
+          }
+        }
+
+        // 3. Áreas / Polígonos (visíveis no mapa, SEM rótulo)
+        const polys = pm.getElementsByTagName('Polygon');
+        for (let g = 0; g < polys.length; g++) {
+          const cNode = polys[g].getElementsByTagName('coordinates')[0];
+          if (!cNode || !cNode.textContent) continue;
+          const coords = parseCoordsFast(cNode.textContent);
+          if (coords.length > 2) {
+            const polygon = L.polygon(coords, {
+              renderer: canvasRenderer,
+              color: activeStroke,
+              weight: ccFlag ? 3.5 : 2.5,
+              dashArray: ccFlag ? null : theme.dash,
+              fillOpacity: ccFlag ? 0.35 : 0.2
+            }).addTo(layerGroup);
+
+            const polyLabel = validName || `Área ${countItems + 1}`;
+            polygon.on('click', e => {
+              const pt = e.latlng ? [e.latlng.lat, e.latlng.lng] : coords[0];
+              openInspectCard(polyLabel, fileName + (ccFlag ? ' • CC' : ''), pt, activeStroke);
+            });
+            if (validName) {
+              searchableItems.push({ label: validName, network: fileName, latlng: coords[0], color: activeStroke });
+            }
+            for (let b = 0; b < coords.length; b++) bounds.push(coords[b]);
+            countItems++;
+          }
+        }
+      }
+
+      if (countItems === 0) {
+        map.removeLayer(layerGroup);
+        setStatus(`Sem geometrias em "${fileName}".`);
+        return;
+      }
+
+      const netBounds = L.latLngBounds(bounds);
+      networks.push({
+        id: Date.now() + Math.random(),
+        name: fileName,
+        theme,
+        count: countItems,
+        ccCount: countCc,
+        bounds: netBounds,
+        layerGroup,
+        labels: netLabels,
+        visible: true
+      });
+
+      setStatus(`"${fileName}" carregado (${countItems} itens • ${netLabels.length} rótulos de chaves/pontos).`);
+      if (netBounds.isValid()) {
+        map.fitBounds(netBounds.pad(0.15));
+        document.getElementById('sidebar').classList.remove('open');
+        map.invalidateSize();
+      }
+    }
+
+    function renderFloatingKmlPills() {
+      const pillsBox = document.getElementById('kml-floating-pills');
+      if (!pillsBox) return;
+      pillsBox.innerHTML = '';
+
+      networks.forEach((net, idx) => {
+        const pill = document.createElement('button');
+        pill.type = 'button';
+        pill.className = 'kml-float-pill' + (net.visible ? '' : ' hidden-layer');
+        pill.style.backgroundColor = net.theme.bg;
+        pill.style.color = net.theme.text;
+        pill.innerHTML = `<span>${net.visible ? '●' : '○'} ${net.name}</span><span class="kml-pill-badge">${net.count}</span>`;
+        pill.onclick = () => {
+          if (!net.visible) {
+            net.visible = true;
+            if (map) map.addLayer(net.layerGroup);
+            renderLayersList();
+            renderFloatingKmlPills();
+            if (labelCanvasLayer) labelCanvasLayer.redraw();
+          }
+          zoomToNetwork(idx);
         };
+        pill.oncontextmenu = e => {
+          e.preventDefault();
+          toggleNetwork(idx);
+        };
+        pillsBox.appendChild(pill);
+      });
+    }
 
-        function initMap() {
-            map = L.map('map', {
-                center: [-15.7801, -47.9292],
-                zoom: 4,
-                zoomControl: false
-            });
+    function renderLayersList() {
+      const container = document.getElementById('layers-list');
+      document.getElementById('layer-count').textContent = networks.length;
+      if (networks.length === 0) {
+        container.innerHTML = `<div style="font-size:12px; color:#64748b; text-align:center; padding:16px 8px;">Nenhum arquivo carregado.</div>`;
+        return;
+      }
+      container.innerHTML = '';
+      networks.forEach((net, idx) => {
+        const card = document.createElement('div');
+        card.className = 'layer-card';
+        card.style.opacity = net.visible ? '1' : '0.5';
+        card.innerHTML = `
+          <div class="layer-info" onclick="toggleNetwork(${idx})">
+            <span class="layer-dot" style="background:${net.theme.stroke};"></span>
+            <div style="overflow:hidden;">
+              <div class="layer-name" title="${net.name}">${net.name}</div>
+              <div class="layer-meta">${net.count} itens • ${net.ccCount || 0} CC • ${net.visible ? 'Visível' : 'Oculta'}</div>
+            </div>
+          </div>
+          <div style="display:flex; gap:4px;">
+            <button type="button" class="icon-btn" onclick="toggleNetwork(${idx})">${net.visible ? '👁️' : '🚫'}</button>
+            <button type="button" class="icon-btn" onclick="zoomToNetwork(${idx})">🎯</button>
+            <button type="button" class="icon-btn" onclick="removeNetwork(${idx})">🗑️</button>
+          </div>
+        `;
+        container.appendChild(card);
+      });
+    }
 
-            L.control.zoom({ position: 'bottomright' }).addTo(map);
+    function toggleNetwork(idx) {
+      if (!map) return;
+      const net = networks[idx];
+      net.visible = !net.visible;
+      if (net.visible) map.addLayer(net.layerGroup);
+      else map.removeLayer(net.layerGroup);
+      renderLayersList();
+      renderFloatingKmlPills();
+      if (labelCanvasLayer) labelCanvasLayer.redraw();
+    }
 
-            // 1. Ruas (OpenStreetMap)
-            baseLayers.osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                maxZoom: 21,
-                maxNativeZoom: 19,
-                attribution: '&copy; OpenStreetMap'
-            });
+    function zoomToNetwork(idx) {
+      if (!map) return;
+      const net = networks[idx];
+      if (net && net.bounds.isValid()) map.fitBounds(net.bounds.pad(0.15));
+    }
 
-            // 2. Satélite (Esri World Imagery)
-            baseLayers.sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-                maxZoom: 21,
-                maxNativeZoom: 19,
-                attribution: '&copy; Esri World Imagery'
-            });
+    function fitAllNetworks() {
+      if (!map) return;
+      const visibleNets = networks.filter(n => n.visible && n.bounds.isValid());
+      if (!visibleNets.length) return;
+      const total = L.latLngBounds(visibleNets[0].bounds.getSouthWest(), visibleNets[0].bounds.getNorthEast());
+      visibleNets.forEach(n => total.extend(n.bounds));
+      map.fitBounds(total.pad(0.15));
+    }
 
-            // 3. Modo Escuro (CartoDB Dark Matter - excelente contraste para redes elétricas)
-            baseLayers.dark = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-                maxZoom: 21,
-                maxNativeZoom: 19,
-                attribution: '&copy; CartoDB'
-            });
+    function removeNetwork(idx) {
+      if (!map) return;
+      map.removeLayer(networks[idx].layerGroup);
+      networks.splice(idx, 1);
+      renderLayersList();
+      renderFloatingKmlPills();
+      if (labelCanvasLayer) labelCanvasLayer.redraw();
+    }
 
-            baseLayers.osm.addTo(map);
+    function toggleLabels() {
+      labelMode = labelMode === 'on' ? 'off' : 'on';
+      const txt = labelMode.toUpperCase();
+      document.getElementById('btn-labels').textContent = `🏷️ Rótulos: ${txt}`;
+      const floatBtn = document.getElementById('float-btn-labels');
+      floatBtn.textContent = `🏷️ Rótulos: ${txt}`;
+      floatBtn.classList.toggle('off-state', labelMode === 'off');
+      if (labelCanvasLayer) labelCanvasLayer.redraw();
+      setStatus(`Rótulos de chaves/pontos: ${txt}`);
+    }
 
-            // Adiciona nossa camada Canvas de alta performance
-            networkCanvasLayer = new FastNetworkCanvasLayer();
-            networkCanvasLayer.addTo(map);
+    function handleSearch(query) {
+      const box = document.getElementById('search-results-box');
+      const q = query.trim().toLowerCase();
+      if (!q) { box.style.display = 'none'; box.innerHTML = ''; return; }
+      const matches = searchableItems.filter(i => i.label.toLowerCase().includes(q) || i.network.toLowerCase().includes(q)).slice(0, 50);
+      box.style.display = 'flex';
+      box.innerHTML = '';
+      if (!matches.length) {
+        box.innerHTML = '<div style="font-size:11px;color:#94a3b8;padding:6px;">Nenhum resultado.</div>';
+        return;
+      }
+      matches.forEach(item => {
+        const div = document.createElement('div');
+        div.className = 'search-hit';
+        div.innerHTML = `<strong>${item.label}</strong><span style="font-size:10px;color:${item.color || '#38bdf8'};">${item.network}</span>`;
+        div.onclick = () => {
+          if (map) map.setView(item.latlng, 19);
+          openInspectCard(item.label, item.network, item.latlng, item.color);
+          if (window.innerWidth <= 768) toggleSidebar();
+        };
+        box.appendChild(div);
+      });
+    }
 
-            // Atualiza indicador de zoom no rodapé
-            map.on('zoomend', () => {
-                document.getElementById('zoom-indicator').textContent = `Zoom: ${map.getZoom()}`;
-            });
+    /* CROQUI E MARCA D'ÁGUA */
+    const sketchOverlay = document.getElementById('sketch-overlay');
+    const sketchToolbar = document.getElementById('sketch-toolbar');
+    const canvas = document.getElementById('sketch-canvas');
+    const ctx = canvas.getContext('2d');
 
-            // Hit-Test matemático ao clicar no mapa
-            map.on('click', handleMapClick);
+    let currentTool = 'pen';
+    let currentColor = '#ef4444';
+    let isDrawing = false;
+    let startX = 0, startY = 0;
+    let actions = [];
+    let currentPath = [];
 
-            // Cursor pointer ao passar o mouse perto de um ponto/chave
-            map.on('mousemove', handleMapMouseMove);
+    function openSketchMode() {
+      const ws = document.getElementById('workspace');
+      canvas.width = ws.clientWidth;
+      canvas.height = ws.clientHeight;
+      sketchOverlay.classList.add('active');
+      sketchToolbar.classList.add('active');
+      redrawCanvas();
+    }
+
+    function closeSketchMode() {
+      sketchOverlay.classList.remove('active');
+      sketchToolbar.classList.remove('active');
+    }
+
+    function setTool(tool, el) {
+      currentTool = tool;
+      document.querySelectorAll('.tool-btn[data-tool]').forEach(b => b.classList.remove('selected'));
+      el.classList.add('selected');
+    }
+
+    function setColor(color, el) {
+      currentColor = color;
+      document.querySelectorAll('.color-dot').forEach(d => d.classList.remove('selected'));
+      el.classList.add('selected');
+    }
+
+    function undoSketch() { actions.pop(); redrawCanvas(); }
+    function clearSketch() { actions = []; redrawCanvas(); }
+
+    function getPos(e) {
+      const rect = canvas.getBoundingClientRect();
+      const cx = e.touches ? e.touches[0].clientX : e.clientX;
+      const cy = e.touches ? e.touches[0].clientY : e.clientY;
+      return { x: cx - rect.left, y: cy - rect.top };
+    }
+
+    canvas.addEventListener('pointerdown', e => {
+      const pos = getPos(e);
+      if (currentTool === 'text') {
+        const txt = prompt('Texto da anotação:');
+        if (txt && txt.trim()) {
+          actions.push({ type: 'text', color: currentColor, x: pos.x, y: pos.y, text: txt.trim() });
+          redrawCanvas();
         }
+        return;
+      }
+      isDrawing = true;
+      startX = pos.x; startY = pos.y;
+      if (currentTool === 'pen') currentPath = [pos];
+    });
 
-        function setBaseMap(type) {
-            if (currentBaseLayer === type) return;
-            map.removeLayer(baseLayers[currentBaseLayer]);
-            baseLayers[type].addTo(map);
-            currentBaseLayer = type;
+    canvas.addEventListener('pointermove', e => {
+      if (!isDrawing) return;
+      const pos = getPos(e);
+      redrawCanvas();
+      ctx.strokeStyle = currentColor; ctx.fillStyle = currentColor;
+      ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      if (currentTool === 'pen') { currentPath.push(pos); drawPolyline(currentPath); }
+      else if (currentTool === 'line') { ctx.beginPath(); ctx.moveTo(startX, startY); ctx.lineTo(pos.x, pos.y); ctx.stroke(); }
+      else if (currentTool === 'arrow') { drawArrow(startX, startY, pos.x, pos.y); }
+    });
 
-            const modes = ['osm', 'sat', 'dark'];
-            modes.forEach(m => {
-                const btn = document.getElementById(`btn-base-${m}`);
-                if (m === type) {
-                    btn.className = 'px-2.5 py-1.5 rounded-lg bg-blue-600 text-white transition flex items-center gap-1';
-                } else {
-                    btn.className = 'px-2.5 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100 transition flex items-center gap-1';
-                }
-            });
+    canvas.addEventListener('pointerup', e => {
+      if (!isDrawing) return;
+      isDrawing = false;
+      const pos = getPos(e);
+      if (currentTool === 'pen' && currentPath.length > 1) actions.push({ type: 'pen', color: currentColor, points: [...currentPath] });
+      else if (currentTool === 'line') actions.push({ type: 'line', color: currentColor, x1: startX, y1: startY, x2: pos.x, y2: pos.y });
+      else if (currentTool === 'arrow') actions.push({ type: 'arrow', color: currentColor, x1: startX, y1: startY, x2: pos.x, y2: pos.y });
+      redrawCanvas();
+    });
 
-            networkCanvasLayer.requestRedraw();
+    function drawPolyline(pts) {
+      if (pts.length < 2) return;
+      ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+      ctx.stroke();
+    }
+
+    function drawArrow(x1, y1, x2, y2) {
+      const headlen = 16, angle = Math.atan2(y2 - y1, x2 - x1);
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2);
+      ctx.lineTo(x2 - headlen * Math.cos(angle - Math.PI / 6), y2 - headlen * Math.sin(angle - Math.PI / 6));
+      ctx.moveTo(x2, y2);
+      ctx.lineTo(x2 - headlen * Math.cos(angle + Math.PI / 6), y2 - headlen * Math.sin(angle + Math.PI / 6));
+      ctx.stroke();
+    }
+
+    function redrawCanvas() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      actions.forEach(act => {
+        ctx.strokeStyle = act.color; ctx.fillStyle = act.color;
+        ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        if (act.type === 'pen') drawPolyline(act.points);
+        else if (act.type === 'line') { ctx.beginPath(); ctx.moveTo(act.x1, act.y1); ctx.lineTo(act.x2, act.y2); ctx.stroke(); }
+        else if (act.type === 'arrow') drawArrow(act.x1, act.y1, act.x2, act.y2);
+        else if (act.type === 'text') {
+          ctx.font = 'bold 16px Segoe UI, sans-serif';
+          const w = ctx.measureText(act.text).width;
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+          ctx.fillRect(act.x - 6, act.y - 18, w + 12, 24);
+          ctx.fillStyle = act.color;
+          ctx.fillText(act.text, act.x, act.y);
         }
-
-        // =========================================================================
-        // HIT-TEST MATEMÁTICO RÁPIDO NA VIEWPORT (CLIQUE & HOVER)
-        // =========================================================================
-        function findFeatureAtPoint(containerPoint) {
-            if (allFeatures.length === 0) return null;
-
-            const zoom = map.getZoom();
-            const showPoints = document.getElementById('filter-points').checked && (zoom >= 13 || allFeatures.length <= 1500);
-            const showLines = document.getElementById('filter-lines').checked;
-            const showPolygons = document.getElementById('filter-polygons').checked;
-
-            // Converte o ponto clicado para LatLng com tolerância em pixels
-            const hitTolerancePx = 12;
-            const nw = map.containerPointToLatLng([containerPoint.x - hitTolerancePx, containerPoint.y - hitTolerancePx]);
-            const se = map.containerPointToLatLng([containerPoint.x + hitTolerancePx, containerPoint.y + hitTolerancePx]);
-
-            const minLat = se.lat, maxLat = nw.lat;
-            const minLng = nw.lng, maxLng = se.lng;
-
-            let bestPoint = null;
-            let bestPointDist = hitTolerancePx;
-
-            // 1. Prioridade máxima para Pontos / Chaves
-            if (showPoints) {
-                for (let i = 0, len = allFeatures.length; i < len; i++) {
-                    const f = allFeatures[i];
-                    if (f.type !== 'point' || !folderList[f.folderId].visible) continue;
-                    if (f.maxLat < minLat || f.minLat > maxLat || f.maxLng < minLng || f.minLng > maxLng) continue;
-
-                    const pt = map.latLngToContainerPoint([f.coords[0], f.coords[1]]);
-                    const dist = Math.hypot(pt.x - containerPoint.x, pt.y - containerPoint.y);
-                    if (dist <= bestPointDist) {
-                        bestPointDist = dist;
-                        bestPoint = f;
-                    }
-                }
-            }
-            if (bestPoint) return bestPoint;
-
-            // 2. Verifica Linhas / Trechos
-            let bestLine = null;
-            let bestLineDist = 10;
-
-            if (showLines) {
-                for (let i = 0, len = allFeatures.length; i < len; i++) {
-                    const f = allFeatures[i];
-                    if (f.type !== 'line' || !folderList[f.folderId].visible) continue;
-                    if (f.maxLat < minLat || f.minLat > maxLat || f.maxLng < minLng || f.minLng > maxLng) continue;
-
-                    const coords = f.coords;
-                    for (let j = 0; j < coords.length - 2; j += 2) {
-                        const p1 = map.latLngToContainerPoint([coords[j], coords[j + 1]]);
-                        const p2 = map.latLngToContainerPoint([coords[j + 2], coords[j + 3]]);
-                        const d = distToSegment(containerPoint, p1, p2);
-                        if (d <= bestLineDist) {
-                            bestLineDist = d;
-                            bestLine = f;
-                        }
-                    }
-                }
-            }
-            if (bestLine) return bestLine;
-
-            // 3. Verifica Polígonos
-            if (showPolygons) {
-                for (let i = 0, len = allFeatures.length; i < len; i++) {
-                    const f = allFeatures[i];
-                    if (f.type !== 'polygon' || !folderList[f.folderId].visible) continue;
-                    if (f.maxLat < minLat || f.minLat > maxLat || f.maxLng < minLng || f.minLng > maxLng) continue;
-                    return f;
-                }
-            }
-
-            return null;
-        }
-
-        function distToSegment(p, v, w) {
-            const l2 = (v.x - w.x) ** 2 + (v.y - w.y) ** 2;
-            if (l2 === 0) return Math.hypot(p.x - v.x, p.y - v.y);
-            let t = ((p.x - v.x) * (w.x - v.x) + (p.y - v.y) * (w.y - v.y)) / l2;
-            t = Math.max(0, Math.min(1, t));
-            return Math.hypot(p.x - (v.x + t * (w.x - v.x)), p.y - (v.y + t * (w.y - v.y)));
-        }
-
-        function handleMapClick(e) {
-            const hit = findFeatureAtPoint(e.containerPoint);
-            if (hit) {
-                selectAndOpenPopup(hit, e.latlng);
-            } else if (selectedFeatureId !== -1) {
-                selectedFeatureId = -1;
-                networkCanvasLayer.requestRedraw();
-            }
-        }
-
-        let hoverThrottle = 0;
-        function handleMapMouseMove(e) {
-            const now = performance.now();
-            if (now - hoverThrottle < 60) return; // Máx ~16 checks/seg para zero impacto na CPU
-            hoverThrottle = now;
-
-            const hit = findFeatureAtPoint(e.containerPoint);
-            map.getContainer().style.cursor = hit ? 'pointer' : '';
-        }
-
-        function selectAndOpenPopup(feature, clickLatLng = null) {
-            selectedFeatureId = feature.id;
-            networkCanvasLayer.requestRedraw();
-
-            const popupLatLng = clickLatLng || L.latLng(feature.centerLat, feature.centerLng);
-            L.popup({ maxWidth: 320, autoPanPadding: [24, 24] })
-                .setLatLng(popupLatLng)
-                .setContent(buildPopupContent(feature))
-                .openOn(map);
-        }
-
-        // =========================================================================
-        // LEITURA DE ARQUIVO E PARSING ASSÍNCRONO EM LOTES (TIME-SLICED)
-        // =========================================================================
-        function setupDragAndDrop() {
-            const dropOverlay = document.getElementById('drop-overlay');
-            let dragCounter = 0;
-
-            window.addEventListener('dragenter', (e) => {
-                e.preventDefault();
-                dragCounter++;
-                dropOverlay.classList.remove('hidden');
-                dropOverlay.classList.add('flex');
-            });
-
-            window.addEventListener('dragleave', (e) => {
-                e.preventDefault();
-                dragCounter--;
-                if (dragCounter <= 0) {
-                    dragCounter = 0;
-                    dropOverlay.classList.add('hidden');
-                    dropOverlay.classList.remove('flex');
-                }
-            });
-
-            window.addEventListener('dragover', (e) => e.preventDefault());
-
-            window.addEventListener('drop', (e) => {
-                e.preventDefault();
-                dragCounter = 0;
-                dropOverlay.classList.add('hidden');
-                dropOverlay.classList.remove('flex');
-
-                if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-                    processFile(e.dataTransfer.files[0]);
-                }
-            });
-        }
-
-        function handleFileSelect(event) {
-            const file = event.target.files[0];
-            if (file) processFile(file);
-            event.target.value = '';
-        }
-
-        async function processFile(file) {
-            const fileName = file.name;
-            const lowerName = fileName.toLowerCase();
-
-            if (!lowerName.endsWith('.kml') && !lowerName.endsWith('.kmz')) {
-                showToast('Selecione um arquivo válido (.kml ou .kmz).', 'error');
-                return;
-            }
-
-            showLoadingModal(true, `Abrindo ${fileName}`, 'Descompactando arquivo...', 5, 0, 0);
-            await nextFrame();
-
-            try {
-                let kmlText = '';
-
-                if (lowerName.endsWith('.kmz')) {
-                    const arrayBuffer = await file.arrayBuffer();
-                    const zip = await JSZip.loadAsync(arrayBuffer);
-
-                    let kmlFile = zip.file(/doc\.kml$/i)[0];
-                    if (!kmlFile) {
-                        const kmlFiles = zip.file(/\.kml$/i);
-                        if (kmlFiles.length > 0) kmlFile = kmlFiles[0];
-                    }
-                    if (!kmlFile) {
-                        throw new Error('Nenhum arquivo .kml encontrado dentro do KMZ.');
-                    }
-
-                    showLoadingModal(true, `Abrindo ${fileName}`, 'Extraindo XML interno...', 15, 0, 0);
-                    await nextFrame();
-                    kmlText = await kmlFile.async('string');
-                } else {
-                    kmlText = await file.text();
-                }
-
-                showLoadingModal(true, `Analisando ${fileName}`, 'Interpretando estrutura KML...', 25, 0, 0);
-                await nextFrame();
-
-                const parser = new DOMParser();
-                const xmlDoc = parser.parseFromString(kmlText, 'text/xml');
-
-                // Libera a string gigante da memória imediatamente
-                kmlText = null;
-
-                if (xmlDoc.getElementsByTagName('parsererror').length > 0) {
-                    throw new Error('O arquivo KML contém XML inválido ou corrompido.');
-                }
-
-                await parseKmlChunked(xmlDoc, fileName);
-
-            } catch (err) {
-                console.error(err);
-                showToast(`Erro: ${err.message}`, 'error');
-                showLoadingModal(false);
-            }
-        }
-
-        function nextFrame() {
-            return new Promise(resolve => requestAnimationFrame(resolve));
-        }
-
-        // Processa os Placemarks em lotes não-bloqueantes (~12ms por frame)
-        async function parseKmlChunked(xmlDoc, fileName) {
-            // Reseta estruturas
-            allFeatures = [];
-            filteredFeatures = [];
-            folderList = [];
-            folderNameToId = {};
-            globalBounds = null;
-            selectedFeatureId = -1;
-
-            // 1. Extrai dicionário de estilos
-            const styles = extractKmlStyles(xmlDoc);
-
-            // 2. Obtém lista viva de Placemarks sem copiar para Array pesado
-            const placemarks = xmlDoc.getElementsByTagName('Placemark');
-            const total = placemarks.length;
-
-            if (total === 0) {
-                showLoadingModal(false);
-                showToast('Nenhum elemento encontrado no arquivo.', 'warning');
-                return;
-            }
-
-            let pointsCount = 0;
-            let linesCount = 0;
-            let totalKm = 0;
-
-            let index = 0;
-            const TIME_BUDGET_MS = 12; // Máximo de 12ms ocupando a thread por frame (~60fps suaves)
-
-            while (index < total) {
-                const startTime = performance.now();
-
-                while (index < total && (performance.now() - startTime) < TIME_BUDGET_MS) {
-                    const pm = placemarks[index];
-                    const folderName = resolveParentFolderName(pm);
-                    const folderId = getOrCreateFolderId(folderName);
-
-                    const parsedItems = extractPlacemarkItems(pm, folderId, folderName, styles);
-
-                    for (let k = 0; k < parsedItems.length; k++) {
-                        const item = parsedItems[k];
-                        item.id = allFeatures.length;
-                        allFeatures.push(item);
-                        folderList[folderId].count++;
-
-                        if (item.type === 'point') pointsCount++;
-                        if (item.type === 'line') {
-                            linesCount++;
-                            totalKm += item.lengthKm;
-                        }
-
-                        // Atualiza Bounding Box Global
-                        if (!globalBounds) {
-                            globalBounds = {
-                                minLat: item.minLat, maxLat: item.maxLat,
-                                minLng: item.minLng, maxLng: item.maxLng
-                            };
-                        } else {
-                            if (item.minLat < globalBounds.minLat) globalBounds.minLat = item.minLat;
-                            if (item.maxLat > globalBounds.maxLat) globalBounds.maxLat = item.maxLat;
-                            if (item.minLng < globalBounds.minLng) globalBounds.minLng = item.minLng;
-                            if (item.maxLng > globalBounds.maxLng) globalBounds.maxLng = item.maxLng;
-                        }
-                    }
-
-                    index++;
-                }
-
-                // Atualiza barra de progresso real e cede controle ao navegador
-                const pct = Math.min(99, Math.round(25 + (index / total) * 74));
-                showLoadingModal(
-                    true,
-                    `Carregando ${fileName}`,
-                    `Lendo elementos: ${index.toLocaleString('pt-BR')} / ${total.toLocaleString('pt-BR')} (${pct}%)`,
-                    pct,
-                    index,
-                    total
-                );
-                await nextFrame();
-            }
-
-            // Finaliza UI
-            document.getElementById('welcome-card').classList.add('hidden');
-            document.getElementById('empty-state').classList.add('hidden');
-            document.getElementById('virtual-spacer').classList.remove('hidden');
-
-            const fileLabel = document.getElementById('loaded-filename');
-            fileLabel.textContent = fileName;
-            fileLabel.classList.add('text-blue-600', 'font-medium');
-
-            document.getElementById('stat-points').textContent = pointsCount.toLocaleString('pt-BR');
-            document.getElementById('stat-lines').textContent = linesCount.toLocaleString('pt-BR');
-            document.getElementById('stat-km').textContent = `${totalKm.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km`;
-
-            renderFoldersList();
-            filteredFeatures = allFeatures;
-            updateVirtualScrollContainer();
-            fitMapToData();
-
-            showLoadingModal(false);
-            showToast(`${allFeatures.length.toLocaleString('pt-BR')} elementos carregados com sucesso!`, 'success');
-        }
-
-        // Sobe na árvore DOM até encontrar a <Folder> pai imediata
-        function resolveParentFolderName(node) {
-            let curr = node.parentNode;
-            while (curr && curr.nodeType === 1) {
-                const tag = curr.localName || curr.nodeName;
-                if (tag === 'Folder' || tag === 'Document') {
-                    for (let i = 0; i < curr.children.length; i++) {
-                        const c = curr.children[i];
-                        if ((c.localName || c.nodeName) === 'name') {
-                            const txt = c.textContent.trim();
-                            if (txt) return txt;
-                        }
-                    }
-                }
-                curr = curr.parentNode;
-            }
-            return 'Geral';
-        }
-
-        function getOrCreateFolderId(name) {
-            if (folderNameToId[name] !== undefined) {
-                return folderNameToId[name];
-            }
-            const id = folderList.length;
-            folderNameToId[name] = id;
-            folderList.push({ id, name, visible: true, count: 0 });
-            return id;
-        }
-
-        function extractKmlStyles(xmlDoc) {
-            const styleMap = {};
-            const styleNodes = xmlDoc.getElementsByTagName('Style');
-
-            for (let i = 0; i < styleNodes.length; i++) {
-                const st = styleNodes[i];
-                const id = st.getAttribute('id');
-                if (!id) continue;
-
-                const parsed = {};
-                const lineStyle = st.getElementsByTagName('LineStyle')[0];
-                if (lineStyle) {
-                    const col = lineStyle.getElementsByTagName('color')[0]?.textContent?.trim();
-                    const wid = lineStyle.getElementsByTagName('width')[0]?.textContent?.trim();
-                    if (col) parsed.lineColor = kmlColorToHex(col);
-                    if (wid) parsed.lineWidth = Math.max(1.5, Math.min(6, parseFloat(wid) || 2.5));
-                }
-
-                const polyStyle = st.getElementsByTagName('PolyStyle')[0];
-                if (polyStyle) {
-                    const col = polyStyle.getElementsByTagName('color')[0]?.textContent?.trim();
-                    if (col) parsed.polyColor = kmlColorToHex(col);
-                }
-
-                const iconStyle = st.getElementsByTagName('IconStyle')[0];
-                if (iconStyle) {
-                    const col = iconStyle.getElementsByTagName('color')[0]?.textContent?.trim();
-                    if (col) parsed.iconColor = kmlColorToHex(col);
-                }
-
-                styleMap['#' + id] = parsed;
-            }
-
-            const styleMapNodes = xmlDoc.getElementsByTagName('StyleMap');
-            for (let i = 0; i < styleMapNodes.length; i++) {
-                const sm = styleMapNodes[i];
-                const id = sm.getAttribute('id');
-                if (!id) continue;
-
-                const pairs = sm.getElementsByTagName('Pair');
-                for (let j = 0; j < pairs.length; j++) {
-                    const key = pairs[j].getElementsByTagName('key')[0]?.textContent?.trim();
-                    const url = pairs[j].getElementsByTagName('styleUrl')[0]?.textContent?.trim();
-                    if (key === 'normal' && url && styleMap[url]) {
-                        styleMap['#' + id] = styleMap[url];
-                        break;
-                    }
-                }
-            }
-
-            return styleMap;
-        }
-
-        function kmlColorToHex(kmlColor) {
-            if (!kmlColor || kmlColor.length < 6) return null;
-            const clean = kmlColor.replace('#', '');
-            if (clean.length === 8) {
-                return `#${clean.substring(6, 8)}${clean.substring(4, 6)}${clean.substring(2, 4)}`;
-            } else if (clean.length === 6) {
-                return `#${clean.substring(4, 6)}${clean.substring(2, 4)}${clean.substring(0, 2)}`;
-            }
-            return null;
-        }
-
-        // Extrai objetos leves de um Placemark (armazenando coordenadas em Float64Array plano)
-        function extractPlacemarkItems(pm, folderId, folderName, styles) {
-            let name = '';
-            let description = '';
-            let styleUrl = '';
-            let inlineStyle = null;
-
-            for (let i = 0; i < pm.children.length; i++) {
-                const c = pm.children[i];
-                const tag = c.localName || c.nodeName;
-                if (tag === 'name') name = c.textContent.trim();
-                else if (tag === 'description') description = c.textContent.trim();
-                else if (tag === 'styleUrl') styleUrl = c.textContent.trim();
-                else if (tag === 'Style') inlineStyle = c;
-            }
-
-            let resolvedStyle = styles[styleUrl] || {};
-            if (inlineStyle) {
-                const lCol = inlineStyle.getElementsByTagName('LineStyle')[0]?.getElementsByTagName('color')[0]?.textContent?.trim();
-                const lWid = inlineStyle.getElementsByTagName('LineStyle')[0]?.getElementsByTagName('width')[0]?.textContent?.trim();
-                const iCol = inlineStyle.getElementsByTagName('IconStyle')[0]?.getElementsByTagName('color')[0]?.textContent?.trim();
-                resolvedStyle = {
-                    ...resolvedStyle,
-                    ...(lCol ? { lineColor: kmlColorToHex(lCol) } : {}),
-                    ...(lWid ? { lineWidth: Math.max(1.5, Math.min(6, parseFloat(lWid) || 2.5)) } : {}),
-                    ...(iCol ? { iconColor: kmlColorToHex(iCol) } : {})
-                };
-            }
-
-            // Extrai atributos de ExtendedData
-            const attributes = {};
-            const dataNodes = pm.getElementsByTagName('Data');
-            for (let i = 0; i < dataNodes.length; i++) {
-                const k = dataNodes[i].getAttribute('name');
-                const v = dataNodes[i].getElementsByTagName('value')[0]?.textContent?.trim();
-                if (k && v) attributes[k] = v;
-            }
-            const simpleDataNodes = pm.getElementsByTagName('SimpleData');
-            for (let i = 0; i < simpleDataNodes.length; i++) {
-                const k = simpleDataNodes[i].getAttribute('name');
-                const v = simpleDataNodes[i].textContent.trim();
-                if (k && v) attributes[k] = v;
-            }
-
-            // Se <name> estiver vazio, tenta inferir dos atributos comuns de rede elétrica
-            if (!name) {
-                const keys = Object.keys(attributes);
-                const priority = ['chave', 'num_chave', 'numero', 'codigo', 'poste', 'identificador', 'id', 'nome', 'name'];
-                for (let p = 0; p < priority.length; p++) {
-                    const foundKey = keys.find(k => k.toLowerCase().includes(priority[p]));
-                    if (foundKey && attributes[foundKey]) {
-                        name = attributes[foundKey];
-                        break;
-                    }
-                }
-            }
-
-            const results = [];
-            const searchStr = `${name} ${folderName} ${Object.values(attributes).join(' ')}`.toLowerCase();
-
-            // 1. Pontos / Chaves
-            const points = pm.getElementsByTagName('Point');
-            for (let i = 0; i < points.length; i++) {
-                const raw = points[i].getElementsByTagName('coordinates')[0]?.textContent;
-                const parsed = parseFlatCoordinates(raw);
-                if (parsed && parsed.coords.length >= 2) {
-                    const lat = parsed.coords[0];
-                    const lng = parsed.coords[1];
-                    results.push({
-                        type: 'point',
-                        name: name || `Chave/Ponto #${allFeatures.length + results.length + 1}`,
-                        folderId,
-                        description,
-                        attributes,
-                        coords: parsed.coords,
-                        minLat: lat, maxLat: lat, minLng: lng, maxLng: lng,
-                        centerLat: lat, centerLng: lng,
-                        color: resolvedStyle.iconColor || '#f59e0b',
-                        width: 2,
-                        lengthKm: 0,
-                        searchIndex: searchStr
-                    });
-                }
-            }
-
-            // 2. Linhas / Trechos
-            const lines = pm.getElementsByTagName('LineString');
-            for (let i = 0; i < lines.length; i++) {
-                const raw = lines[i].getElementsByTagName('coordinates')[0]?.textContent;
-                const parsed = parseFlatCoordinates(raw);
-                if (parsed && parsed.coords.length >= 4) {
-                    const midIdx = Math.floor((parsed.coords.length / 2) / 2) * 2;
-                    results.push({
-                        type: 'line',
-                        name: name || `Trecho #${allFeatures.length + results.length + 1}`,
-                        folderId,
-                        description,
-                        attributes,
-                        coords: parsed.coords,
-                        minLat: parsed.minLat, maxLat: parsed.maxLat,
-                        minLng: parsed.minLng, maxLng: parsed.maxLng,
-                        centerLat: parsed.coords[midIdx],
-                        centerLng: parsed.coords[midIdx + 1],
-                        color: resolvedStyle.lineColor || '#2563eb',
-                        width: resolvedStyle.lineWidth || 2.5,
-                        lengthKm: parsed.lengthKm,
-                        searchIndex: searchStr
-                    });
-                }
-            }
-
-            // 3. Polígonos
-            const polys = pm.getElementsByTagName('Polygon');
-            for (let i = 0; i < polys.length; i++) {
-                const outer = polys[i].getElementsByTagName('outerBoundaryIs')[0];
-                const raw = outer?.getElementsByTagName('coordinates')[0]?.textContent;
-                const parsed = parseFlatCoordinates(raw);
-                if (parsed && parsed.coords.length >= 6) {
-                    results.push({
-                        type: 'polygon',
-                        name: name || `Área #${allFeatures.length + results.length + 1}`,
-                        folderId,
-                        description,
-                        attributes,
-                        coords: parsed.coords,
-                        minLat: parsed.minLat, maxLat: parsed.maxLat,
-                        minLng: parsed.minLng, maxLng: parsed.maxLng,
-                        centerLat: (parsed.minLat + parsed.maxLat) / 2,
-                        centerLng: (parsed.minLng + parsed.maxLng) / 2,
-                        color: resolvedStyle.polyColor || resolvedStyle.lineColor || '#10b981',
-                        width: 2,
-                        lengthKm: 0,
-                        searchIndex: searchStr
-                    });
-                }
-            }
-
-            return results;
-        }
-
-        // Converte coordenadas KML em Float64Array [lat0, lng0, lat1, lng1...] + BBox + Distância Haversine rápida
-        function parseFlatCoordinates(coordStr) {
-            if (!coordStr) return null;
-            const tuples = coordStr.trim().split(/\s+/);
-            const temp = [];
-            let minLat = 90, maxLat = -90, minLng = 180, maxLng = -180;
-            let totalKm = 0;
-            let prevLat = null, prevLng = null;
-
-            for (let i = 0; i < tuples.length; i++) {
-                const parts = tuples[i].split(',');
-                if (parts.length >= 2) {
-                    const lng = parseFloat(parts[0]);
-                    const lat = parseFloat(parts[1]);
-                    if (!isNaN(lat) && !isNaN(lng)) {
-                        temp.push(lat, lng);
-                        if (lat < minLat) minLat = lat;
-                        if (lat > maxLat) maxLat = lat;
-                        if (lng < minLng) minLng = lng;
-                        if (lng > maxLng) maxLng = lng;
-
-                        if (prevLat !== null) {
-                            totalKm += fastHaversineKm(prevLat, prevLng, lat, lng);
-                        }
-                        prevLat = lat;
-                        prevLng = lng;
-                    }
-                }
-            }
-
-            if (temp.length === 0) return null;
-            return {
-                coords: new Float64Array(temp),
-                minLat, maxLat, minLng, maxLng,
-                lengthKm: totalKm
-            };
-        }
-
-        function fastHaversineKm(lat1, lon1, lat2, lon2) {
-            const R = 6371;
-            const dLat = (lat2 - lat1) * 0.017453292519943295;
-            const dLon = (lon2 - lon1) * 0.017453292519943295;
-            const a = Math.sin(dLat * 0.5) ** 2 +
-                      Math.cos(lat1 * 0.017453292519943295) * Math.cos(lat2 * 0.017453292519943295) *
-                      Math.sin(dLon * 0.5) ** 2;
-            return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-        }
-
-        // =========================================================================
-        // LISTA LATERAL VIRTUALIZADA (VIRTUAL SCROLL - ZERO TRAVAMENTO)
-        // =========================================================================
-        function updateVirtualScrollContainer() {
-            const container = document.getElementById('tab-items');
-            const spacer = document.getElementById('virtual-spacer');
-            const badge = document.getElementById('items-count-badge');
-
-            badge.textContent = filteredFeatures.length.toLocaleString('pt-BR');
-            container.scrollTop = 0;
-
-            if (filteredFeatures.length === 0) {
-                spacer.style.height = '120px';
-                document.getElementById('virtual-content').style.transform = 'translateY(0px)';
-                document.getElementById('virtual-content').innerHTML = `
-                    <div class="text-center py-8 text-slate-400 text-xs">
-                        Nenhum item encontrado para o filtro atual.
-                    </div>
-                `;
-                return;
-            }
-
-            spacer.style.height = `${filteredFeatures.length * ITEM_HEIGHT + 12}px`;
-            onVirtualScroll();
-        }
-
-        function onVirtualScroll() {
-            if (filteredFeatures.length === 0) return;
-
-            const container = document.getElementById('tab-items');
-            const content = document.getElementById('virtual-content');
-
-            const scrollTop = container.scrollTop;
-            const viewportHeight = container.clientHeight || 500;
-
-            const startIdx = Math.max(0, Math.floor(scrollTop / ITEM_HEIGHT) - 3);
-            const visibleCount = Math.ceil(viewportHeight / ITEM_HEIGHT) + 6;
-            const endIdx = Math.min(filteredFeatures.length, startIdx + visibleCount);
-
-            content.style.transform = `translateY(${startIdx * ITEM_HEIGHT}px)`;
-
-            let html = '';
-            for (let i = startIdx; i < endIdx; i++) {
-                const f = filteredFeatures[i];
-                const folderName = folderList[f.folderId]?.name || 'Geral';
-
-                const iconHtml = f.type === 'point'
-                    ? '<div class="w-7 h-7 rounded-lg bg-amber-100 text-amber-600 flex items-center justify-center shrink-0"><i class="ph-fill ph-map-pin text-base"></i></div>'
-                    : f.type === 'line'
-                    ? '<div class="w-7 h-7 rounded-lg bg-blue-100 text-blue-600 flex items-center justify-center shrink-0"><i class="ph-bold ph-line-segment text-base"></i></div>'
-                    : '<div class="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-600 flex items-center justify-center shrink-0"><i class="ph-bold ph-polygon text-base"></i></div>';
-
-                const subInfo = f.type === 'line'
-                    ? `${escapeHtml(folderName)} &bull; ${f.lengthKm.toFixed(2)} km`
-                    : escapeHtml(folderName);
-
-                html += `
-                    <button onclick="focusFeature(${f.id})" style="height: ${ITEM_HEIGHT - 6}px" class="w-full text-left px-2.5 rounded-xl border border-slate-200/80 hover:border-blue-400 hover:bg-blue-50/40 bg-white flex items-center gap-2.5 transition group">
-                        ${iconHtml}
-                        <div class="min-w-0 flex-1">
-                            <div class="text-xs font-bold text-slate-800 group-hover:text-blue-700 truncate">${escapeHtml(f.name)}</div>
-                            <div class="text-[11px] text-slate-400 truncate">${subInfo}</div>
-                        </div>
-                        <i class="ph ph-caret-right text-slate-300 group-hover:text-blue-500"></i>
-                    </button>
-                `;
-            }
-
-            content.innerHTML = html;
-        }
-
-        // =========================================================================
-        // BUSCA, FILTROS DE PASTAS E CONTROLES DE NAVEGAÇÃO
-        // =========================================================================
-        function handleSearch(query) {
-            currentSearchQuery = query.trim().toLowerCase();
-            const clearBtn = document.getElementById('clear-search-btn');
-
-            if (currentSearchQuery.length > 0) {
-                clearBtn.classList.remove('hidden');
-                switchTab('items');
-            } else {
-                clearBtn.classList.add('hidden');
-            }
-
-            applyListFilter();
-        }
-
-        function applyListFilter() {
-            const showPoints = document.getElementById('filter-points').checked;
-            const showLines = document.getElementById('filter-lines').checked;
-            const showPolygons = document.getElementById('filter-polygons').checked;
-
-            filteredFeatures = allFeatures.filter(f => {
-                if (!folderList[f.folderId]?.visible) return false;
-                if (f.type === 'point' && !showPoints) return false;
-                if (f.type === 'line' && !showLines) return false;
-                if (f.type === 'polygon' && !showPolygons) return false;
-
-                if (currentSearchQuery && !f.searchIndex.includes(currentSearchQuery)) {
-                    return false;
-                }
-                return true;
-            });
-
-            updateVirtualScrollContainer();
-        }
-
-        function clearSearch() {
-            const input = document.getElementById('search-input');
-            input.value = '';
-            handleSearch('');
-            input.focus();
-        }
-
-        function renderFoldersList() {
-            const container = document.getElementById('folders-list');
-            document.getElementById('layers-count-badge').textContent = folderList.length;
-
-            if (folderList.length === 0) return;
-
-            container.innerHTML = folderList.map(folder => `
-                <label class="flex items-center justify-between cursor-pointer p-2 bg-slate-50 hover:bg-slate-100 rounded-xl border border-slate-200/70 transition">
-                    <div class="flex items-center gap-2 min-w-0 pr-2">
-                        <i class="ph-fill ph-folder text-blue-500 text-base shrink-0"></i>
-                        <span class="text-xs font-medium text-slate-700 truncate" title="${escapeHtml(folder.name)}">${escapeHtml(folder.name)}</span>
-                    </div>
-                    <div class="flex items-center gap-2 shrink-0">
-                        <span class="text-[10px] font-semibold bg-white px-1.5 py-0.5 rounded-md border border-slate-200 text-slate-500">${folder.count.toLocaleString('pt-BR')}</span>
-                        <input type="checkbox" checked onchange="toggleFolderVisibility(${folder.id}, this.checked)" class="folder-checkbox w-4 h-4 text-blue-600 rounded focus:ring-blue-500">
-                    </div>
-                </label>
-            `).join('');
-        }
-
-        function toggleFolderVisibility(folderId, isVisible) {
-            if (folderList[folderId]) {
-                folderList[folderId].visible = isVisible;
-                applyLayerFilters();
-            }
-        }
-
-        function toggleAllFolders(visible) {
-            folderList.forEach(f => f.visible = visible);
-            document.querySelectorAll('.folder-checkbox').forEach(cb => cb.checked = visible);
-            applyLayerFilters();
-        }
-
-        function applyLayerFilters() {
-            networkCanvasLayer.requestRedraw();
-            applyListFilter();
-        }
-
-        function focusFeature(id) {
-            const feature = allFeatures[id];
-            if (!feature) return;
-
-            // Garante que a pasta esteja ligada
-            if (!folderList[feature.folderId].visible) {
-                folderList[feature.folderId].visible = true;
-                renderFoldersList();
-            }
-
-            if (window.innerWidth < 768) {
-                toggleSidebar(false);
-            }
-
-            if (feature.type === 'point') {
-                map.setView([feature.centerLat, feature.centerLng], Math.max(map.getZoom(), 17), { animate: true });
-            } else {
-                const bounds = L.latLngBounds(
-                    [feature.minLat, feature.minLng],
-                    [feature.maxLat, feature.maxLng]
-                );
-                if (bounds.isValid()) {
-                    map.fitBounds(bounds, { padding: [60, 60], maxZoom: 17 });
-                }
-            }
-
-            setTimeout(() => {
-                selectAndOpenPopup(feature);
-            }, 250);
-        }
-
-        function fitMapToData() {
-            if (!globalBounds) return;
-            const bounds = L.latLngBounds(
-                [globalBounds.minLat, globalBounds.minLng],
-                [globalBounds.maxLat, globalBounds.maxLng]
-            );
-            if (bounds.isValid()) {
-                map.fitBounds(bounds, { padding: [40, 40], maxZoom: 18 });
-            }
-        }
-
-        function locateUser() {
-            if (!navigator.geolocation) {
-                showToast('Geolocalização não suportada pelo navegador.', 'error');
-                return;
-            }
-            showToast('Obtendo localização GPS...', 'info');
-            navigator.geolocation.getCurrentPosition(
-                (pos) => {
-                    const latlng = [pos.coords.latitude, pos.coords.longitude];
-                    if (userLocationMarker) map.removeLayer(userLocationMarker);
-                    userLocationMarker = L.circleMarker(latlng, {
-                        radius: 8,
-                        fillColor: '#2563eb',
-                        color: '#ffffff',
-                        weight: 3,
-                        fillOpacity: 1
-                    }).addTo(map).bindPopup('Sua localização atual').openPopup();
-
-                    map.setView(latlng, 16);
-                },
-                () => showToast('Não foi possível obter sua localização.', 'error'),
-                { enableHighAccuracy: true, timeout: 8000 }
-            );
-        }
-
-        function cycleLabelMode() {
-            const btnText = document.getElementById('labels-text');
-            const btnIcon = document.getElementById('labels-icon');
-
-            if (labelMode === 'auto') {
-                labelMode = 'on';
-                btnText.textContent = 'Rótulos: Sempre ON';
-                btnIcon.className = 'ph-fill ph-tag text-emerald-600 text-base';
-            } else if (labelMode === 'on') {
-                labelMode = 'off';
-                btnText.textContent = 'Rótulos: OFF';
-                btnIcon.className = 'ph ph-tag text-slate-400 text-base';
-            } else {
-                labelMode = 'auto';
-                btnText.textContent = 'Rótulos: Auto (Z16+)';
-                btnIcon.className = 'ph-fill ph-tag text-blue-600 text-base';
-            }
-
-            networkCanvasLayer.requestRedraw();
-        }
-
-        // =========================================================================
-        // CONSTRUÇÃO DO POPUP DE DETALHES (EXTENDED DATA + DESCRIÇÃO + COORDENADAS)
-        // =========================================================================
-        function buildPopupContent(feature) {
-            const lat = feature.centerLat.toFixed(6);
-            const lng = feature.centerLng.toFixed(6);
-            const coordStr = `${lat}, ${lng}`;
-            const folderName = folderList[feature.folderId]?.name || 'Geral';
-
-            const typeBadge = feature.type === 'point'
-                ? '<span class="bg-amber-500/20 text-amber-200 border border-amber-400/30 text-[10px] px-2 py-0.5 rounded-full font-semibold">Chave / Ponto</span>'
-                : feature.type === 'line'
-                ? `<span class="bg-blue-500/20 text-blue-200 border border-blue-400/30 text-[10px] px-2 py-0.5 rounded-full font-semibold">Trecho (${feature.lengthKm.toFixed(2)} km)</span>`
-                : '<span class="bg-emerald-500/20 text-emerald-200 border border-emerald-400/30 text-[10px] px-2 py-0.5 rounded-full font-semibold">Polígono</span>';
-
-            let attrsHtml = '';
-            const attrKeys = Object.keys(feature.attributes);
-            if (attrKeys.length > 0) {
-                const rows = attrKeys.map(k => `
-                    <tr class="border-b border-slate-100 last:border-0">
-                        <td class="py-1.5 px-2.5 font-semibold text-slate-600 bg-slate-50/80 w-2/5 break-words">${escapeHtml(k)}</td>
-                        <td class="py-1.5 px-2.5 text-slate-800 break-words">${escapeHtml(feature.attributes[k])}</td>
-                    </tr>
-                `).join('');
-
-                attrsHtml = `
-                    <div class="mt-3">
-                        <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Dados Técnicos / Atributos</div>
-                        <div class="border border-slate-200 rounded-lg overflow-hidden max-h-44 overflow-y-auto">
-                            <table class="w-full text-xs text-left border-collapse">
-                                <tbody>${rows}</tbody>
-                            </table>
-                        </div>
-                    </div>
-                `;
-            }
-
-            let descHtml = '';
-            if (feature.description) {
-                descHtml = `
-                    <div class="mt-3">
-                        <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Descrição</div>
-                        <div class="kml-desc-html text-xs text-slate-700 bg-slate-50 p-2 rounded-lg border border-slate-200 max-h-40 overflow-y-auto">
-                            ${sanitizeKmlHtml(feature.description)}
-                        </div>
-                    </div>
-                `;
-            }
-
-            return `
-                <div class="font-sans">
-                    <div class="bg-slate-900 text-white p-3.5 pr-8">
-                        <div class="flex items-center gap-1.5 mb-1">
-                            ${typeBadge}
-                            <span class="text-[11px] text-slate-400 truncate max-w-[165px]" title="${escapeHtml(folderName)}">
-                                <i class="ph ph-folder-simple"></i> ${escapeHtml(folderName)}
-                            </span>
-                        </div>
-                        <h3 class="font-bold text-sm leading-snug text-white break-words">${escapeHtml(feature.name)}</h3>
-                    </div>
-
-                    <div class="p-3.5 bg-white">
-                        <div class="flex items-center justify-between bg-slate-100 border border-slate-200 rounded-lg px-2.5 py-1.5">
-                            <div class="text-xs">
-                                <span class="text-[10px] font-semibold text-slate-400 block uppercase">Coordenadas (Lat, Lng)</span>
-                                <span class="font-mono text-slate-800 font-medium">${coordStr}</span>
-                            </div>
-                            <button onclick="copyCoordinates('${coordStr}')" class="bg-white hover:bg-blue-50 text-blue-600 border border-slate-200 px-2.5 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1 shadow-2xs active:scale-95 transition">
-                                <i class="ph-bold ph-copy"></i> Copiar
-                            </button>
-                        </div>
-
-                        ${attrsHtml}
-                        ${descHtml}
-                    </div>
-                </div>
-            `;
-        }
-
-        // Remove scripts perigosos preservando tabelas e formatação HTML legítima do KML
-        function sanitizeKmlHtml(html) {
-            const temp = document.createElement('div');
-            temp.innerHTML = html;
-            temp.querySelectorAll('script, iframe, object, embed').forEach(el => el.remove());
-            return temp.innerHTML;
-        }
-
-        // =========================================================================
-        // UTILITÁRIOS DE UI (ABAS, SIDEBAR MOBILE, MODAL DE PROGRESSO, TOAST)
-        // =========================================================================
-        function switchTab(tabName) {
-            const tabItems = document.getElementById('tab-items');
-            const tabLayers = document.getElementById('tab-layers');
-            const btnItems = document.getElementById('tab-btn-items');
-            const btnLayers = document.getElementById('tab-btn-layers');
-
-            if (tabName === 'items') {
-                tabItems.classList.remove('hidden');
-                tabLayers.classList.add('hidden');
-                btnItems.className = 'flex-1 py-2.5 text-center border-b-2 border-blue-600 text-blue-600 bg-blue-50/30 transition';
-                btnLayers.className = 'flex-1 py-2.5 text-center border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition';
-            } else {
-                tabLayers.classList.remove('hidden');
-                tabItems.classList.add('hidden');
-                btnLayers.className = 'flex-1 py-2.5 text-center border-b-2 border-blue-600 text-blue-600 bg-blue-50/30 transition';
-                btnItems.className = 'flex-1 py-2.5 text-center border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition';
-            }
-        }
-
-        function toggleSidebar(open) {
-            const sidebar = document.getElementById('sidebar');
-            const backdrop = document.getElementById('sidebar-backdrop');
-            if (open) {
-                sidebar.classList.remove('-translate-x-full');
-                backdrop.classList.remove('hidden');
-            } else {
-                sidebar.classList.add('-translate-x-full');
-                backdrop.classList.add('hidden');
-            }
-        }
-
-        function showLoadingModal(show, title = '', text = '', percent = 0, current = 0, total = 0) {
-            const overlay = document.getElementById('loading-overlay');
-            if (!show) {
-                overlay.classList.add('hidden');
-                overlay.classList.remove('flex');
-                return;
-            }
-
-            overlay.classList.remove('hidden');
-            overlay.classList.add('flex');
-            document.getElementById('loading-title').textContent = title;
-            document.getElementById('loading-text').textContent = text;
-            document.getElementById('loading-bar').style.width = `${percent}%`;
-            document.getElementById('loading-percent').textContent = `${percent}%`;
-            document.getElementById('loading-counter').textContent = total > 0
-                ? `${current.toLocaleString('pt-BR')} / ${total.toLocaleString('pt-BR')}`
-                : '';
-        }
-
-        function copyCoordinates(text) {
-            const textarea = document.createElement('textarea');
-            textarea.value = text;
-            textarea.style.position = 'fixed';
-            textarea.style.opacity = '0';
-            document.body.appendChild(textarea);
-            textarea.select();
-            try {
-                document.execCommand('copy');
-                showToast(`Coordenadas copiadas: ${text}`, 'success');
-            } catch (err) {
-                showToast('Não foi possível copiar as coordenadas.', 'error');
-            }
-            document.body.removeChild(textarea);
-        }
-
-        function showToast(message, type = 'info') {
-            const container = document.getElementById('toast-container');
-            const toast = document.createElement('div');
-
-            const colors = {
-                success: 'bg-slate-900 text-white border-emerald-500',
-                error: 'bg-red-600 text-white border-red-400',
-                warning: 'bg-amber-600 text-white border-amber-400',
-                info: 'bg-slate-800 text-white border-blue-500'
-            };
-
-            const icons = {
-                success: '<i class="ph-fill ph-check-circle text-emerald-400 text-lg"></i>',
-                error: '<i class="ph-fill ph-warning-circle text-white text-lg"></i>',
-                warning: '<i class="ph-fill ph-warning text-white text-lg"></i>',
-                info: '<i class="ph-fill ph-info text-blue-400 text-lg"></i>'
-            };
-
-            toast.className = `${colors[type]} border-l-4 px-4 py-3 rounded-xl shadow-xl flex items-center gap-2.5 text-xs sm:text-sm font-medium pointer-events-auto transform transition-all duration-300 translate-y-2 opacity-0`;
-            toast.innerHTML = `${icons[type]}<span>${escapeHtml(message)}</span>`;
-
-            container.appendChild(toast);
-            requestAnimationFrame(() => toast.classList.remove('translate-y-2', 'opacity-0'));
-
-            setTimeout(() => {
-                toast.classList.add('opacity-0', 'translate-y-2');
-                setTimeout(() => toast.remove(), 300);
-            }, 3500);
-        }
-
-        function escapeHtml(str) {
-            if (str === null || str === undefined) return '';
-            return String(str)
-                .replace(/&/g, '&amp;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;')
-                .replace(/"/g, '&quot;')
-                .replace(/'/g, '&#039;');
-        }
-    </script>
+      });
+    }
+
+    async function exportSketchWithWatermark() {
+      sketchToolbar.style.display = 'none';
+      const mapEl = document.getElementById('map');
+      let mapShot = null;
+      if (typeof html2canvas !== 'undefined') {
+        mapShot = await html2canvas(mapEl, { useCORS: true, allowTaint: true, logging: false });
+      }
+      sketchToolbar.style.display = 'flex';
+
+      const finalCanvas = document.createElement('canvas');
+      finalCanvas.width = mapShot ? mapShot.width : canvas.width;
+      finalCanvas.height = mapShot ? mapShot.height : canvas.height;
+      const fCtx = finalCanvas.getContext('2d');
+
+      if (mapShot) fCtx.drawImage(mapShot, 0, 0);
+      else { fCtx.fillStyle = '#081221'; fCtx.fillRect(0, 0, finalCanvas.width, finalCanvas.height); }
+      fCtx.drawImage(canvas, 0, 0, finalCanvas.width, finalCanvas.height);
+
+      fCtx.save();
+      fCtx.translate(finalCanvas.width / 2, finalCanvas.height / 2);
+      fCtx.rotate(-Math.PI / 6);
+      fCtx.font = 'bold 34px Segoe UI, sans-serif';
+      fCtx.fillStyle = 'rgba(255, 255, 255, 0.15)';
+      fCtx.textAlign = 'center';
+      fCtx.fillText('GeoViewer • CROQUI TÉCNICO', 0, 0);
+      fCtx.restore();
+
+      const barH = 64;
+      fCtx.fillStyle = 'rgba(6, 15, 30, 0.92)';
+      fCtx.fillRect(0, finalCanvas.height - barH, finalCanvas.width, barH);
+      fCtx.fillStyle = '#38bdf8';
+      fCtx.fillRect(0, finalCanvas.height - barH, finalCanvas.width, 3);
+
+      const center = map ? map.getCenter() : { lat: -20.2689, lng: -50.5494 };
+      const now = new Date().toLocaleString('pt-BR');
+      const activeNets = networks.filter(n => n.visible).map(n => n.name).join(', ') || 'Mapa Base';
+
+      fCtx.fillStyle = '#ffffff';
+      fCtx.font = 'bold 16px Segoe UI, sans-serif';
+      fCtx.fillText('GeoViewer KML/KMZ — Croqui de Campo', 16, finalCanvas.height - 36);
+
+      fCtx.fillStyle = '#94a3b8';
+      fCtx.font = '13px monospace';
+      fCtx.fillText(`Coord: ${center.lat.toFixed(6)}, ${center.lng.toFixed(6)} | Redes: ${activeNets} | ${now}`, 16, finalCanvas.height - 14);
+
+      fCtx.fillStyle = '#34d399';
+      fCtx.font = 'bold 13px Segoe UI, sans-serif';
+      fCtx.textAlign = 'right';
+      fCtx.fillText('Dev: Bruno Balestreiro', finalCanvas.width - 16, finalCanvas.height - 24);
+
+      const link = document.createElement('a');
+      link.download = `Croqui_GeoViewer_${Date.now()}.png`;
+      link.href = finalCanvas.toDataURL('image/png');
+      link.click();
+      setStatus("Croqui exportado com marca d'água.");
+    }
+  </script>
 </body>
 </html>
